@@ -1,0 +1,32 @@
+version: '3.9'
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: smartport
+      POSTGRES_PASSWORD: smartport123
+      POSTGRES_DB: smartport
+    ports:
+      - '5432:5432'
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+  api:
+    build: ./server
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      DATABASE_URL: postgresql://smartport:smartport123@db:5432/smartport
+      JWT_SECRET: supersecretjwt_changeme
+      PORT: 4000
+    ports:
+      - '4000:4000'
+    volumes:
+      - ./server:/app
+      - /app/node_modules
+
+volumes:
+  pgdata:

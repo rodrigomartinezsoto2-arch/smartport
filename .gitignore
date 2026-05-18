@@ -1,0 +1,31 @@
+# Environment variables (credentials)
+.env
+server/.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.Python
+venv/
+env/
+.venv/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Playwright
+/playwright-report/
+/test-results/
+
+# Claude Code internal
+.claude/
+
+# Misc
+.sixth/

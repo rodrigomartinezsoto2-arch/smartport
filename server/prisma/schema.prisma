@@ -1,0 +1,194 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Rol {
+  OPERARIO
+  SUPERVISOR
+  ADMIN
+}
+
+enum EstadoBuque {
+  OPERATIVO
+  MANTENIMIENTO
+  INACTIVO
+}
+
+enum SeveridadDano {
+  LEVE
+  MODERADO
+  GRAVE
+}
+
+enum EstadoDano {
+  ABIERTO
+  RESUELTO
+}
+
+enum TipoMano {
+  PALA
+  GRUA
+}
+
+model Usuario {
+  id             Int              @id @default(autoincrement())
+  email          String           @unique
+  nombre         String
+  passwordHash   String
+  rol            Rol              @default(OPERARIO)
+  activo         Boolean          @default(true)
+  creadoEn       DateTime         @default(now())
+  intervenciones Intervencion[]
+  inspecciones   Inspeccion[]
+  resoluciones   Resolucion[]
+}
+
+model Buque {
+  id              Int           @id @default(autoincrement())
+  nombre          String
+  imo             String?       @unique
+  bandera         String?
+  eslora          Float?
+  manga           Float?
+  calado          Float?
+  tipoCarga       String?
+  estado          EstadoBuque   @default(OPERATIVO)
+  jornadasDiarias Int           @default(4)
+  etaInicio       DateTime?
+  etaFin          DateTime?
+  muelle          String?
+  creadoEn        DateTime      @default(now())
+  manos           ManoJornada[]
+  maquinaria      Maquinaria[]
+  inspecciones    Inspeccion[]
+}
+
+model ManoJornada {
+  id         Int      @id @default(autoincrement())
+  buqueId    Int
+  jornada    Int
+  tipo       TipoMano
+  cantidad   Int      @default(0)
+  fecha      DateTime @default(now())
+  buque      Buque    @relation(fields: [buqueId], references: [id], onDelete: Cascade)
+
+  @@unique([buqueId, jornada, tipo])
+}
+
+model Maquinaria {
+  id             Int            @id @default(autoincrement())
+  buqueId        Int?
+  codigo         String         @unique
+  nombre         String
+  tipo           String
+  ubicacion      String?
+  fabricante     String?
+  modelo         String?
+  anioFab        Int?
+  horometro      Float          @default(0)
+  ultimaRevision DateTime?
+  creadoEn       DateTime       @default(now())
+  buque          Buque?         @relation(fields: [buqueId], references: [id], onDelete: SetNull)
+  intervenciones Intervencion[]
+  inspZonas      InspeccionZona[]
+}
+
+model Intervencion {
+  id           Int          @id @default(autoincrement())
+  maquinariaId Int
+  usuarioId    Int
+  tipo         String
+  descripcion  String?
+  horaInicio   String?
+  horaFin      String?
+  duracionMin  Int?
+  horasMaq     Float?
+  fecha        DateTime     @default(now())
+  creadoEn     DateTime     @default(now())
+  maquinaria   Maquinaria   @relation(fields: [maquinariaId], references: [id])
+  usuario      Usuario      @relation(fields: [usuarioId], references: [id])
+}
+
+model Inspeccion {
+  id         Int              @id @default(autoincrement())
+  buqueId    Int
+  usuarioId  Int
+  titulo     String?
+  fecha      DateTime         @default(now())
+  creadoEn   DateTime         @default(now())
+  buque      Buque            @relation(fields: [buqueId], references: [id])
+  usuario    Usuario          @relation(fields: [usuarioId], references: [id])
+  zonas      InspeccionZona[]
+}
+
+model InspeccionZona {
+  id           Int            @id @default(autoincrement())
+  inspeccionId Int
+  maquinariaId Int?
+  zona         String
+  partes       String[]
+  severidad    SeveridadDano
+  estado       EstadoDano     @default(ABIERTO)
+  hora         String?
+  notas        String?
+  creadoEn     DateTime       @default(now())
+  inspeccion   Inspeccion     @relation(fields: [inspeccionId], references: [id], onDelete: Cascade)
+  maquinaria   Maquinaria?    @relation(fields: [maquinariaId], references: [id], onDelete: SetNull)
+  resolucion   Resolucion?
+}
+
+model Resolucion {
+  id       Int            @id @default(autoincrement())
+  zonaId   Int            @unique
+  tecnico  String
+  fecha    DateTime
+  notas    String?
+  creadoEn DateTime       @default(now())
+  usuarioId Int?
+  zona     InspeccionZona @relation(fields: [zonaId], references: [id], onDelete: Cascade)
+  usuario  Usuario?       @relation(fields: [usuarioId], references: [id], onDelete: SetNull)
+}
+
+model Almacen {
+  id       Int            @id @default(autoincrement())
+  nombre   String
+  tipo     String
+  ubicacion String?
+  creadoEn DateTime       @default(now())
+  stock    AlmacenStock[]
+}
+
+model AlmacenStock {
+  id        Int      @id @default(autoincrement())
+  almacenId Int
+  item      String
+  cantidad  Float    @default(0)
+  unidad    String   @default("ud")
+  minimo    Float?
+  creadoEn  DateTime @default(now())
+  almacen   Almacen  @relation(fields: [almacenId], references: [id], onDelete: Cascade)
+}
+
+model Campa {
+  id       Int          @id @default(autoincrement())
+  nombre   String
+  zona     String?
+  capacidad Int?
+  creadoEn DateTime     @default(now())
+  stock    CampaStock[]
+}
+
+model CampaStock {
+  id        Int      @id @default(autoincrement())
+  campaId   Int
+  material  String
+  cantidad  Float    @default(0)
+  unidad    String   @default("t")
+  creadoEn  DateTime @default(now())
+  campa     Campa    @relation(fields: [campaId], references: [id], onDelete: Cascade)
+}

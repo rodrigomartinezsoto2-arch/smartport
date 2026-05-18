@@ -1,0 +1,1401 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>ntech · Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/styles.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<aside class="sidebar">
+  <div class="sb-logo">
+    <div class="sb-logo-dot">n</div>
+    <div>
+      <div class="sb-logo-text">ntech</div>
+      <div class="sb-logo-sub">Terminal SmartPort</div>
+    </div>
+  </div>
+  <div class="sb-section">
+    <div class="sb-item" id="si-mapa" onclick="switchTab('mapa')"><span class="sb-item-icon">🗺</span>Mapa</div>
+    <div class="sb-item" onclick="switchTab('ops')"><span class="sb-item-icon">📊</span>Dashboard</div>
+    <div class="sb-item" id="si-dispositivos" onclick="switchTab('dispositivos')"><span class="sb-item-icon">📱</span>Dispositivos</div>
+    <div class="sb-item" id="si-maquinaria" onclick="switchTab('maquinaria')"><span class="sb-item-icon">⚙️</span>Maquinaria</div>
+  </div>
+  <div class="sb-section">
+    <div class="sb-section-label">Gestión</div>
+    <div class="sb-item active" id="si-estancias" onclick="switchTab('estancias')"><span class="sb-item-icon">🚛</span>Estancias<span class="sb-badge" style="display:none"></span></div>
+    <div class="sb-item" id="si-campas" onclick="switchTab('campas')"><span class="sb-item-icon">🏕</span>Campas</div>
+    <div class="sb-item" id="si-almacenes" onclick="switchTab('almacenes')"><span class="sb-item-icon">🏠</span>Almacenes</div>
+    <div class="sb-item"><span class="sb-item-icon">⬛</span>Coque</div>
+    <div class="sb-item"><span class="sb-item-icon">💧</span>Riego</div>
+  </div>
+  <div class="sb-section">
+    <div class="sb-section-label">Operaciones</div>
+    <div class="sb-item" id="si-alarmas" onclick="switchTab('alarmas')"><span class="sb-item-icon">🔔</span>Alarmas<span class="sb-badge">4</span></div>
+
+    <div class="sb-item" id="si-maint" onclick="switchTab('maint')"><span class="sb-item-icon">🔧</span>Mantenimiento</div>
+    <div class="sb-item" id="si-danos" onclick="switchTab('danos')"><span class="sb-item-icon">🛡</span>Control daños</div>
+  </div>
+</aside>
+
+<!-- MAIN -->
+<div class="main">
+  <!-- TOPBAR -->
+  <div class="topbar" id="topbar">
+    <div>
+      <div class="topbar-title" id="topbar-title">Estancias</div>
+      <div class="topbar-sub" id="topbar-sub">Gestión de estancias de camiones</div>
+    </div>
+    <div class="topbar-right">
+      <div class="live-pill"><span class="live-dot"></span>En vivo</div>
+      <button class="btn-ghost" id="mapEditBtn" style="display:none" onclick="mapToggleEdit()">✏️ Editar mapa</button>
+      <button class="btn-ghost">Vista mapa</button>
+      <button class="btn-primary">↻ Refrescar</button>
+      <div id="userBadge" style="display:none;font-size:11px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;cursor:pointer" onclick="logoutAction()" title="Cerrar sesión"></div>
+    </div>
+  </div>
+
+  <div class="scroll-area">
+
+    <!-- ══════════════════════════════════════════════
+         ESTANCIAS
+    ══════════════════════════════════════════════ -->
+    <div class="page active" id="page-estancias">
+      <!-- KPIs -->
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)">🚛</div>
+          <div class="kpi-label">Camiones en terminal</div>
+          <div class="kpi-value" style="color:var(--blue)">8</div>
+          <div class="kpi-sub">0 tarados · 8 activos</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)">⏱</div>
+          <div class="kpi-label">Tiempo medio estancia</div>
+          <div class="kpi-value">42<span class="unit">min</span></div>
+          <div class="kpi-sub" style="color:var(--green-text)">↑ Normal para este turno</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--violet)"></div>
+          <div class="kpi-icon" style="background:var(--violet-light)">📦</div>
+          <div class="kpi-label">Materiales en curso</div>
+          <div class="kpi-value" style="color:var(--violet)">3</div>
+          <div class="kpi-sub">Clinker · Trigo · Arcilla</div>
+        </div>
+        <div class="kpi kpi-warn">
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-label">Camión más tiempo</div>
+          <div class="kpi-value">1h 42<span class="unit">m</span></div>
+          <div class="kpi-sub" style="color:var(--amber-text);font-weight:600">5613LXJ — revisar</div>
+        </div>
+      </div>
+
+      <!-- SUMMARY CARDS -->
+      <div class="summary-row">
+        <!-- Materiales -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Materiales activos</div>
+          </div>
+          <div class="card-body">
+            <div class="donut-wrap">
+              <svg width="80" height="80" viewBox="0 0 80 80" style="flex-shrink:0">
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#F1EFE8" stroke-width="11"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#DC2626" stroke-width="11" stroke-dasharray="94 95" stroke-dashoffset="0" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#D97706" stroke-width="11" stroke-dasharray="63 126" stroke-dashoffset="-95" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#2563EB" stroke-width="11" stroke-dasharray="38 151" stroke-dashoffset="-158" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <text x="40" y="45" text-anchor="middle" font-size="17" font-weight="700" fill="#1A1916" font-family="Outfit,sans-serif">8</text>
+              </svg>
+              <div class="legend-col">
+                <div class="legend-item"><div class="legend-swatch" style="background:#DC2626"></div>Clinker<span class="legend-val">50%</span></div>
+                <div class="legend-item"><div class="legend-swatch" style="background:#D97706"></div>Trigo rumano<span class="legend-val">31%</span></div>
+                <div class="legend-item"><div class="legend-swatch" style="background:#2563EB"></div>Arcilla AP-5<span class="legend-val">19%</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Clientes -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--green)"></span>Clientes activos</div>
+          </div>
+          <div class="card-body">
+            <div class="donut-wrap">
+              <svg width="80" height="80" viewBox="0 0 80 80" style="flex-shrink:0">
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#F1EFE8" stroke-width="11"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#16A34A" stroke-width="11" stroke-dasharray="63 126" stroke-dashoffset="0" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#7C3AED" stroke-width="11" stroke-dasharray="50 138" stroke-dashoffset="-63" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <circle cx="40" cy="40" r="30" fill="none" stroke="#DB2777" stroke-width="11" stroke-dasharray="76 112" stroke-dashoffset="-113" transform="rotate(-90 40 40)" stroke-linecap="round"/>
+                <text x="40" y="45" text-anchor="middle" font-size="17" font-weight="700" fill="#1A1916" font-family="Outfit,sans-serif">3</text>
+              </svg>
+              <div class="legend-col">
+                <div class="legend-item"><div class="legend-swatch" style="background:#16A34A"></div>Cementos Unión<span class="legend-val">1</span></div>
+                <div class="legend-item"><div class="legend-swatch" style="background:#7C3AED"></div>Harinera Mar<span class="legend-val">2</span></div>
+                <div class="legend-item"><div class="legend-swatch" style="background:#DB2777"></div>Ibero-Clays<span class="legend-val">5</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Alertas -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Alertas activas</div>
+          </div>
+          <div class="card-body">
+            <div class="alert-item alert-red">
+              <div class="alert-ico ico-red">!</div>
+              <div><div class="alert-mat">5613LXJ</div><div style="color:var(--text2);font-size:12px">1h 42m sin báscula</div><div class="alert-sub">Harinera del Mar · ALMACEN_10</div></div>
+            </div>
+            <div class="alert-item alert-amber">
+              <div class="alert-ico ico-amber">i</div>
+              <div><div class="alert-mat">2536JNR</div><div style="color:var(--text2);font-size:12px">Supera los 60 min</div><div class="alert-sub">Revisa estado en báscula</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- FILTER + TABLE -->
+      <div class="filter-row">
+        <div class="search-wrap"><span class="search-ico">🔍</span><input class="search" id="estSearch" oninput="filterEst()" placeholder="Buscar matrícula, artículo o cliente…"/></div>
+        <button class="btn-ghost">Filtros</button>
+        <button class="btn-ghost">Exportar CSV</button>
+        <button class="btn-primary" id="estRegBtn" onclick="estToggleForm()" style="margin-left:auto">+ Registrar camión</button>
+      </div>
+
+      <!-- Formulario registro rápido -->
+      <div id="estRegForm" style="display:none;background:var(--surface2);border:1px solid var(--border);border-radius:10px;padding:16px 18px;margin-bottom:12px">
+        <div style="font-size:12px;font-weight:700;color:var(--text);margin-bottom:12px;display:flex;align-items:center;gap:8px">
+          <span style="background:var(--blue-light);color:var(--blue-text);padding:2px 8px;border-radius:6px;font-size:10px">DEMO</span>
+          Registrar entrada de camión — el reloj avanza 1 min cada 3 seg
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 140px;gap:10px;align-items:end">
+          <div>
+            <div style="font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:4px">Matrícula *</div>
+            <input id="estRegMat" class="search" style="width:100%;box-sizing:border-box" placeholder="Ej: 1234ABC">
+          </div>
+          <div>
+            <div style="font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:4px">Artículo *</div>
+            <input id="estRegArt" class="search" style="width:100%;box-sizing:border-box" placeholder="Ej: Clinker">
+          </div>
+          <div>
+            <div style="font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:4px">Tipo</div>
+            <select id="estRegTipo" class="search" style="width:100%;box-sizing:border-box">
+              <option value="graneles">Graneles</option>
+              <option value="cisterna">Cisterna</option>
+            </select>
+          </div>
+          <button class="btn-primary" onclick="estRegisterTruck()" style="height:36px">Registrar →</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Matrícula</th><th>Artículo</th><th>Cliente</th><th>Acceso</th><th>Báscula</th><th>Tiempo</th><th>Almacén</th><th>Peso</th><th>Estado</th></tr></thead>
+          <tbody id="estBody"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         CAMPAS
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-campas">
+      <!-- KPIs campas -->
+      <div class="kpi-row">
+        <div class="kpi kpi-amber-bg">
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)">🏕</div>
+          <div class="kpi-label">Campas activas</div>
+          <div class="kpi-value">8</div>
+          <div class="kpi-sub">Total gestionadas</div>
+        </div>
+        <div class="kpi kpi-red-bg">
+          <div class="kpi-stripe" style="background:var(--red)"></div>
+          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-label">Ocupación crítica</div>
+          <div class="kpi-value">2</div>
+          <div class="kpi-sub">C14 · C12 — &gt;85%</div>
+        </div>
+        <div class="kpi kpi-green-bg">
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-label">Al día</div>
+          <div class="kpi-value">4</div>
+          <div class="kpi-sub">Ocupación &lt;60%</div>
+        </div>
+        <div class="kpi kpi-blue-bg">
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)">📦</div>
+          <div class="kpi-label">Toneladas totales</div>
+          <div class="kpi-value">273<span class="unit">k T</span></div>
+          <div class="kpi-sub">Capacidad total: 598k T</div>
+        </div>
+      </div>
+
+      <div>
+        <div class="campa-grid" id="campaGrid"></div>
+      </div>
+      <div class="detail-panel" id="campaDetail"></div>
+      <div class="timeline-wrap">
+        <div class="tl-header">
+          <span class="tl-title">Evolución de ocupación · enero–diciembre</span>
+          <span class="tl-yr">2025</span>
+        </div>
+        <table class="occ-table">
+          <thead id="tlHead"><tr><th></th></tr></thead>
+          <tbody id="tlBody"></tbody>
+          <tfoot><tr id="tlFoot"><td>Media</td></tr></tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         MANTENIMIENTO
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-maint">
+      <div class="kpi-row">
+        <div class="kpi kpi-red-bg">
+          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-label">Vencidas / urgentes</div>
+          <div class="kpi-value" id="maintKpiUrgente">—</div>
+          <div class="kpi-sub">Requieren acción inmediata</div>
+        </div>
+        <div class="kpi kpi-amber-bg">
+          <div class="kpi-icon" style="background:var(--amber-light)">⏰</div>
+          <div class="kpi-label">Próximas / atención</div>
+          <div class="kpi-value" id="maintKpiProximo">—</div>
+          <div class="kpi-sub">Planificar esta semana</div>
+        </div>
+        <div class="kpi kpi-green-bg">
+          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-label">Al día</div>
+          <div class="kpi-value" id="maintKpiOk">—</div>
+          <div class="kpi-sub">Sin actuación próxima</div>
+        </div>
+        <div class="kpi kpi-blue-bg">
+          <div class="kpi-icon" style="background:var(--blue-light)">🔧</div>
+          <div class="kpi-label">Máquinas monitorizadas</div>
+          <div class="kpi-value" id="maintKpiTotal">—</div>
+          <div class="kpi-sub">Palas grandes, medianas y grúas</div>
+        </div>
+      </div>
+
+      <!-- Alertas urgentes -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Alertas urgentes</div>
+        </div>
+        <div class="card-body">
+          <div class="maint-alert-row" id="maintAlertasList"></div>
+        </div>
+      </div>
+
+      <!-- Filtros + tabla -->
+      <div class="filter-row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+        <div id="maintFilterChips" style="display:flex;gap:6px;flex-wrap:wrap">
+          <button class="maq-chip active" data-f="todas" onclick="maintFilterBy('todas')">Todas</button>
+          <button class="maq-chip" data-f="urgente" onclick="maintFilterBy('urgente')">⚠ Urgentes</button>
+          <button class="maq-chip" data-f="proximo" onclick="maintFilterBy('proximo')">Próximas</button>
+          <button class="maq-chip" data-f="atencion" onclick="maintFilterBy('atencion')">Atención</button>
+          <button class="maq-chip" data-f="ok" onclick="maintFilterBy('ok')">Al día</button>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <input type="text" class="dano-form-input" placeholder="Buscar máquina o tipo…" oninput="maintSearch(this.value)" style="width:210px">
+          <button class="btn-primary" onclick="maintScrollToForm()">+ Registrar intervención</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Máquina</th><th>Categoría</th><th>Tipo</th><th>Última intervención</th><th>Próxima revisión</th><th>Horas rest.</th><th>Estado</th></tr></thead>
+          <tbody id="maintTbody"></tbody>
+        </table>
+      </div>
+
+      <!-- Registrar intervención -->
+      <div class="card" id="maintFormCard" style="overflow:hidden">
+        <div class="form-card-accent" style="background:var(--blue)"></div>
+        <div class="card-header" style="cursor:pointer" onclick="toggleFormCard('maintFormBody','maintCollapseBtn')">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Registrar intervención</div>
+          <button id="maintCollapseBtn" class="form-collapse-btn" onclick="event.stopPropagation();toggleFormCard('maintFormBody','maintCollapseBtn')">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+          </button>
+        </div>
+        <div id="maintFormBody" style="padding:14px 16px">
+          <div class="form-step-label"><span class="form-step-num">1</span>Máquina y tipo de intervención</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">
+            <div>
+              <label class="dano-form-label">Máquina *</label>
+              <select id="maintFormMaq" class="dano-form-input" onchange="maintMaqSelChange()"></select>
+              <div id="maintFormMaqOtroWrap" style="display:none;margin-top:6px">
+                <input type="text" id="maintFormMaqOtro" class="dano-form-input" placeholder="Especifica la máquina...">
+              </div>
+            </div>
+            <div>
+              <label class="dano-form-label">Tipo de intervención *</label>
+              <select id="maintFormTipo" class="dano-form-input" onchange="maintTipoChange()"></select>
+              <div id="maintFormTipoOtroWrap" style="display:none;margin-top:6px">
+                <input type="text" id="maintFormTipoOtro" class="dano-form-input" placeholder="Especifica el tipo de intervención...">
+              </div>
+            </div>
+          </div>
+          <div class="form-sep"></div>
+          <div class="form-step-label"><span class="form-step-num">2</span>Técnico, fecha y horario</div>
+          <div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr;gap:12px">
+            <div>
+              <label class="dano-form-label">Técnico responsable *</label>
+              <input type="text" id="maintFormTec" class="dano-form-input" placeholder="Nombre del técnico">
+            </div>
+            <div>
+              <label class="dano-form-label">Fecha *</label>
+              <input type="date" id="maintFormFecha" class="dano-form-input">
+            </div>
+            <div>
+              <label class="dano-form-label">Hora inicio</label>
+              <input type="time" id="maintFormHoraInicio" class="dano-form-input" oninput="maintHoraChange()">
+            </div>
+            <div>
+              <label class="dano-form-label">Hora fin</label>
+              <input type="time" id="maintFormHoraFin" class="dano-form-input" oninput="maintHoraChange()">
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:14px;margin-top:8px">
+            <div id="maintDurWrap" style="display:none;align-items:center;gap:7px">
+              <span style="font-size:10px;color:var(--text3);font-weight:600;text-transform:uppercase;letter-spacing:.05em">Duración</span>
+              <span id="maintDurVal" style="font-size:12px;font-weight:700;color:var(--blue);font-family:var(--mono);background:var(--blue-light);border-radius:5px;padding:2px 9px">—</span>
+            </div>
+            <div style="flex:1"></div>
+            <div>
+              <label class="dano-form-label">Horas máquina (opcional)</label>
+              <input type="number" id="maintFormHoras" class="dano-form-input" placeholder="Ej. 450" min="0">
+            </div>
+          </div>
+          <div class="form-sep"></div>
+          <div class="form-step-label"><span class="form-step-num">3</span>Observaciones</div>
+          <textarea id="maintFormNotas" class="dano-form-input" rows="3" placeholder="Describe la intervención realizada..." style="resize:vertical"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
+            <button class="btn-ghost" onclick="maintResetForm()">Limpiar</button>
+            <button class="btn-primary" onclick="maintSubmit()">Guardar intervención →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial de intervenciones -->
+      <div class="card">
+        <div class="card-header" style="cursor:pointer" onclick="toggleFormCard('maintHistBody','maintHistCollapseBtn')">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--green)"></span>Historial de intervenciones</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <input type="text" placeholder="Buscar máquina, técnico, tipo..." class="dano-form-input" style="width:210px" oninput="maintHistSearch(this.value)" onclick="event.stopPropagation()">
+            <button id="maintHistCollapseBtn" class="form-collapse-btn collapsed" onclick="event.stopPropagation();toggleFormCard('maintHistBody','maintHistCollapseBtn')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="maintHistBody" style="display:none">
+          <div style="padding:0" id="maintHistList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         DASHBOARD OPERACIONES
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-ops">
+      <div id="opsMainView">
+
+      <!-- KPIs ops -->
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)">📤</div>
+          <div class="kpi-label">Salidas hoy</div>
+          <div class="kpi-value">842<span class="unit">T</span></div>
+          <div class="kpi-sub" style="color:var(--green-text)">▲ +12% vs ayer (752T)</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)">🚢</div>
+          <div class="kpi-label">Buques en puerto</div>
+          <div class="kpi-value" style="color:var(--blue)">13</div>
+          <div class="kpi-sub">3 ⚡ prioridad · 10 descargando</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)">💨</div>
+          <div class="kpi-label">Viento</div>
+          <div class="kpi-value">8<span class="unit">km/h</span></div>
+          <div class="kpi-sub">07/05/26, 14:05 · Óptimas</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--violet)"></div>
+          <div class="kpi-icon" style="background:var(--violet-light)">🌡️</div>
+          <div class="kpi-label">Temperatura</div>
+          <div class="kpi-value" style="color:var(--violet)">18.7<span class="unit">°C</span></div>
+          <div class="kpi-sub">07/05/26, 14:05</div>
+        </div>
+      </div>
+
+      <!-- Section separator -->
+      <div class="ops-section-sep" style="margin-top:10px"><span>Buques en puerto</span></div>
+
+      <!-- Buques -->
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Buques en puerto</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <span class="buque-strip-badge buque-strip-badge-red">⚡ 3 prioridad</span>
+            <span class="buque-strip-badge">13 buques</span>
+            <button class="btn-ghost" id="buqueAddBtn" onclick="toggleBuqueForm()" style="font-size:12px;padding:5px 12px">+ Añadir buque</button>
+          </div>
+        </div>
+        <div style="padding:0 16px 14px">
+          <div class="buque-strip" id="buqueStrip"></div>
+        </div>
+        <div id="buqueAddForm" style="display:none;border-top:1px solid var(--border);background:var(--surface2);border-radius:0 0 var(--r) var(--r)">
+          <!-- tabs -->
+          <div style="display:flex;border-bottom:1px solid var(--border);background:var(--surface)">
+            <button id="bqTabManual" class="bq-tab-btn active" onclick="toggleBuqueTab('manual')">📋 Buque en puerto</button>
+            <button id="bqTabImo"    class="bq-tab-btn"        onclick="toggleBuqueTab('imo')">🔍 Buscar por IMO</button>
+          </div>
+          <!-- manual form -->
+          <div id="bqFormManual" style="padding:14px 16px">
+            <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;margin-bottom:10px">
+              <div>
+                <label class="dano-form-label">Nombre del buque *</label>
+                <input type="text" id="bqNombre" class="dano-form-input" placeholder="Ej. MSC VALENCIA" style="text-transform:uppercase">
+              </div>
+              <div>
+                <label class="dano-form-label">Tipo de carga *</label>
+                <input type="text" id="bqCarga" class="dano-form-input" placeholder="Ej. Clinker">
+              </div>
+              <div>
+                <label class="dano-form-label">Muelle / atraque *</label>
+                <input type="text" id="bqMuelle" class="dano-form-input" placeholder="Ej. N-1">
+              </div>
+              <div>
+                <label class="dano-form-label">Toneladas totales *</label>
+                <input type="number" id="bqToneladas" class="dano-form-input" placeholder="Ej. 25000" min="1">
+              </div>
+              <div>
+                <label class="dano-form-label">Jornadas estimadas (total) *</label>
+                <input type="number" id="bqJornadasTotal" class="dano-form-input" placeholder="Ej. 12" min="1" max="60">
+              </div>
+              <div>
+                <label class="dano-form-label">Jornadas por día</label>
+                <select id="bqJornadasDia" class="dano-form-input">
+                  <option value="3">3 jornadas / día (06:00 – 00:00)</option>
+                  <option value="4">4 jornadas / día (24h continuas)</option>
+                </select>
+              </div>
+              <div>
+                <label class="dano-form-label">Palas activas</label>
+                <input type="number" id="bqNumPalas" class="dano-form-input" value="0" min="0" max="10" placeholder="0">
+              </div>
+              <div>
+                <label class="dano-form-label">Grúas activas</label>
+                <input type="number" id="bqNumGruas" class="dano-form-input" value="0" min="0" max="6" placeholder="0">
+              </div>
+            </div>
+            <div style="display:flex;align-items:center;gap:14px">
+              <label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+                <input type="checkbox" id="bqPrioridad" style="width:14px;height:14px;accent-color:var(--red)">
+                <span style="font-weight:500;color:var(--text)">Buque con prioridad</span>
+                <span style="font-size:10px;color:var(--text3)">(descarga preferente)</span>
+              </label>
+              <div style="flex:1"></div>
+              <button class="btn-ghost" onclick="toggleBuqueForm()">Cancelar</button>
+              <button class="btn-primary" onclick="addBuqueManual()">Añadir buque →</button>
+            </div>
+          </div>
+          <!-- IMO lookup form -->
+          <div id="bqFormImo" style="display:none;padding:16px">
+            <div style="max-width:480px">
+              <label class="dano-form-label">Número IMO del buque</label>
+              <div style="display:flex;gap:8px;margin-bottom:8px">
+                <input type="text" id="bqImoInput" class="dano-form-input" placeholder="Ej. 9395044" style="max-width:200px"
+                  onkeydown="if(event.key==='Enter') searchBuqueByImo()">
+                <button class="btn-primary" onclick="searchBuqueByImo()">Buscar buque →</button>
+              </div>
+              <div style="font-size:10.5px;color:var(--text3);line-height:1.5">
+                Consulta la ficha del buque en tiempo real (posición, rumbo, destino) con mapa integrado de VesselFinder.
+                El buque <strong>no se añade al puerto</strong> — solo se visualiza su información.
+              </div>
+            </div>
+            <div style="margin-top:12px">
+              <button class="btn-ghost" onclick="toggleBuqueForm()" style="font-size:11.5px">Cancelar</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section separator -->
+      <div class="ops-section-sep"><span>Rendimiento de descarga</span></div>
+
+
+      <!-- Rendimiento charts grid -->
+      <div style="display:grid;grid-template-columns:1fr 340px;gap:14px;margin-top:0">
+
+        <!-- Main chart: T/jornada por buque -->
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>T/jornada por buque</div>
+            <div style="display:flex;align-items:center;gap:14px">
+              <div style="display:flex;align-items:center;gap:6px;font-size:10px;color:var(--text3)">
+                <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#16A34A"></span>>110%
+                <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#2563EB;margin-left:6px"></span>90–110%
+                <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#D97706;margin-left:6px"></span>70–90%
+                <span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:#DC2626;margin-left:6px"></span>&lt;70%
+              </div>
+            </div>
+          </div>
+          <div style="padding:12px 16px"><div class="chart-wrap" style="height:320px"><canvas id="chartRendimiento"></canvas></div></div>
+        </div>
+
+        <!-- Right column: estado palas -->
+        <div style="display:flex;flex-direction:column">
+          <div class="card" style="flex:1;display:flex;flex-direction:column">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-bar" style="background:var(--green)"></span>Estado de palas · tiempo real</div>
+            </div>
+            <div id="palasStatusWidget" style="padding:14px 16px;flex:1;overflow:auto"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Section separator -->
+      <div class="ops-section-sep" style="margin-top:14px"><span>Análisis operacional</span></div>
+
+      <!-- Charts grid -->
+      <div class="ops-grid">
+        <div class="ops-left">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Salidas de material</div>
+              <div style="display:flex;align-items:center;gap:10px">
+                <span style="font-size:10px;color:var(--text3)">Últimos 7 días</span>
+                <span style="font-size:12px;font-weight:700;font-family:var(--mono);color:var(--green-text)">▲ +12%</span>
+              </div>
+            </div>
+            <div style="padding:12px 14px"><div class="chart-wrap" style="height:450px"><canvas id="chartSalidas"></canvas></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-bar" style="background:var(--amber)"></span>Campas · stock actual</div>
+              <span style="font-size:10px;color:var(--text3)">8 campas · 69% prom.</span>
+            </div>
+            <div style="padding:12px 14px"><div class="chart-wrap" style="height:200px"><canvas id="chartCampasOps"></canvas></div></div>
+            <div class="chart-legend">
+              <div class="cl-item" onclick="isolateDataset(campaOpsChart,0)"><div class="cl-dot" style="background:#D97706"></div>Arcilla</div>
+              <div class="cl-item" onclick="isolateDataset(campaOpsChart,1)"><div class="cl-dot" style="background:#F59E0B"></div>Caolín</div>
+              <div class="cl-item" onclick="isolateDataset(campaOpsChart,2)"><div class="cl-dot" style="background:#FCD34D"></div>Feldespato</div>
+              <div class="cl-item" onclick="isolateDataset(campaOpsChart,3)"><div class="cl-dot" style="background:#A8A49C"></div>Otros</div>
+            </div>
+          </div>
+        </div>
+        <div class="ops-right">
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-bar" style="background:var(--text3)"></span>Muelle · cargas activas</div>
+              <span style="font-size:10px;color:var(--text3)">7 atraques en uso</span>
+            </div>
+            <div style="padding:12px 14px"><div class="chart-wrap" style="height:500px"><canvas id="chartMuelle"></canvas></div></div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Ocupación sobremuelle</div>
+            </div>
+            <div style="padding:14px 16px">
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:14px">
+                <div style="background:var(--surface2);border-radius:8px;padding:12px;border:1px solid var(--border)">
+                  <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Externo</div>
+                  <div style="font-size:26px;font-weight:800;color:#2563EB;font-family:var(--mono);line-height:1">51<span style="font-size:14px;font-weight:500">.07%</span></div>
+                  <div style="height:5px;background:var(--border);border-radius:3px;margin-top:8px;overflow:hidden"><div style="height:100%;width:51.07%;background:#2563EB;border-radius:3px"></div></div>
+                  <div style="font-size:10px;color:var(--text3);margin-top:4px">40.874 T ocup.</div>
+                </div>
+                <div style="background:var(--surface2);border-radius:8px;padding:12px;border:1px solid var(--border)">
+                  <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;margin-bottom:4px">Interno</div>
+                  <div style="font-size:26px;font-weight:800;color:#D97706;font-family:var(--mono);line-height:1">53<span style="font-size:14px;font-weight:500">.07%</span></div>
+                  <div style="height:5px;background:var(--border);border-radius:3px;margin-top:8px;overflow:hidden"><div style="height:100%;width:53.07%;background:#D97706;border-radius:3px"></div></div>
+                  <div style="font-size:10px;color:var(--text3);margin-top:4px">189.143 T ocup.</div>
+                </div>
+              </div>
+              <div class="chart-wrap" style="height:120px"><canvas id="chartOcup"></canvas></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Almacenes PSC -->
+      <div class="card" style="margin-top:12px">
+        <div class="card-header"><div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Almacenes PSC</div></div>
+        <div style="padding:12px 14px"><div class="chart-wrap" style="height:300px"><canvas id="chartAlmPSC"></canvas></div></div>
+      </div>
+
+      <!-- Almacenes EXTERNOS -->
+      <div class="card" style="margin-top:12px">
+        <div class="card-header"><div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Almacenes EXTERNOS</div></div>
+        <div style="padding:12px 14px;overflow-x:auto">
+          <div style="min-width:1400px;height:320px"><canvas id="chartAlmExt"></canvas></div>
+        </div>
+      </div>
+      </div><!-- /opsMainView -->
+      <div id="opsVesselView" style="display:none;flex-direction:column;gap:14px"></div>
+    </div>
+
+
+    <!-- ══════════════════════════════════════════════
+         ALMACENES
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-almacenes">
+
+      <!-- KPIs -->
+      <div class="kpi-row">
+        <div class="kpi kpi-amber-bg">
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)">🏠</div>
+          <div class="kpi-label">Almacenes PSC</div>
+          <div class="kpi-value">22.742<span class="unit">T</span></div>
+          <div class="kpi-sub">41.600 T cap. · 54.7% ocup.</div>
+        </div>
+        <div class="kpi kpi-blue-bg">
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)">🏭</div>
+          <div class="kpi-label">Almacenes EXTERNOS</div>
+          <div class="kpi-value">43.762<span class="unit">T</span></div>
+          <div class="kpi-sub">97.300 T cap. · 44.9% ocup.</div>
+        </div>
+        <div class="kpi kpi-green-bg">
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)">📦</div>
+          <div class="kpi-label">Total almacenado</div>
+          <div class="kpi-value">66.504<span class="unit">T</span></div>
+          <div class="kpi-sub">39 almacenes gestionados</div>
+        </div>
+        <div class="kpi kpi-red-bg">
+          <div class="kpi-stripe" style="background:var(--red)"></div>
+          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-label">Sobrecapacidad</div>
+          <div class="kpi-value">1</div>
+          <div class="kpi-sub" style="color:var(--red-text)">HORBAGON_3 — 149%</div>
+        </div>
+      </div>
+
+      <!-- Section switcher -->
+      <div class="alm-sec-tabs">
+        <div class="alm-sec-tab active" id="ast-psc" onclick="switchAlmSec('psc')">
+          🏠 Almacenes PSC <span class="alm-sec-count">11</span>
+        </div>
+        <div class="alm-sec-tab" id="ast-ext" onclick="switchAlmSec('ext')">
+          🏭 Almacenes EXTERNOS <span class="alm-sec-count">28</span>
+        </div>
+      </div>
+
+      <!-- ── PSC ── -->
+      <div id="alm-sec-psc">
+        <div class="alm-card-grid" id="almPSCGrid"></div>
+        <div class="detail-panel" id="almPSCDetail"></div>
+        <div class="card" style="margin-top:12px">
+          <div class="card-header"><div class="card-title"><span class="card-title-bar" style="background:var(--red)"></span>Distribución Almacenes PSC</div></div>
+          <div style="padding:12px 14px"><div class="chart-wrap" style="height:250px"><canvas id="chartAlmPSCtab"></canvas></div></div>
+        </div>
+      </div>
+
+      <!-- ── EXTERNOS ── -->
+      <div id="alm-sec-ext" style="display:none">
+        <div id="almExtGrid"></div>
+        <div class="detail-panel" id="almExtDetail"></div>
+        <div class="card" style="margin-top:12px">
+          <div class="card-header"><div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Distribución Almacenes EXTERNOS</div></div>
+          <div style="padding:12px 14px;overflow-x:auto">
+            <div style="min-width:1400px;height:280px"><canvas id="chartAlmExttab"></canvas></div>
+          </div>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         DISPOSITIVOS
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-dispositivos">
+
+      <!-- KPIs -->
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)">📱</div>
+          <div class="kpi-label">Total dispositivos</div>
+          <div class="kpi-value" style="color:var(--blue)">52</div>
+          <div class="kpi-sub">13 categorías · toda la terminal</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-label">Online</div>
+          <div class="kpi-value" style="color:var(--green)">68</div>
+          <div class="kpi-sub">81.9% del parque activo</div>
+        </div>
+        <div class="kpi kpi-warn">
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-label">Con avisos</div>
+          <div class="kpi-value" style="color:var(--amber)">14</div>
+          <div class="kpi-sub" style="color:var(--amber-text)">12 avisos · 2 alertas activas</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-stripe" style="background:var(--red)"></div>
+          <div class="kpi-icon" style="background:var(--red-light)">🔴</div>
+          <div class="kpi-label">Sin conexión</div>
+          <div class="kpi-value" style="color:var(--red)">1</div>
+          <div class="kpi-sub" style="color:var(--red-text)">BP4 — sin datos 41 días</div>
+        </div>
+      </div>
+
+      <!-- Toolbar -->
+      <div class="dev-toolbar">
+        <input type="text" class="dev-search" placeholder="🔍  Buscar por ID, categoría, ubicación…" oninput="devSearch(this.value)">
+        <span class="dev-count" id="devCount">52 de 52</span>
+      </div>
+
+      <!-- Chips -->
+      <div class="dev-chips">
+        <div class="dev-chip active" data-cat="Todos" onclick="devSetCat('Todos')">Todos · 52</div>
+        <div class="dev-chip" data-cat="Camión" onclick="devSetCat('Camión')">🚛 Camión · 10</div>
+        <div class="dev-chip" data-cat="Monitor de puerta" onclick="devSetCat('Monitor de puerta')">🚪 Monitor de puerta · 9</div>
+        <div class="dev-chip" data-cat="Calidad del aire" onclick="devSetCat('Calidad del aire')">🌬 Calidad del aire · 8</div>
+        <div class="dev-chip" data-cat="Nodo IoT" onclick="devSetCat('Nodo IoT')">📡 Nodo IoT · 6</div>
+        <div class="dev-chip" data-cat="Báscula" onclick="devSetCat('Báscula')">⚖ Báscula · 4</div>
+        <div class="dev-chip" data-cat="Temperatura" onclick="devSetCat('Temperatura')">🌡 Temperatura · 4</div>
+        <div class="dev-chip" data-cat="Temperatura y humedad" onclick="devSetCat('Temperatura y humedad')">🌡 Temp. y humedad · 3</div>
+        <div class="dev-chip" data-cat="Barrera de acceso" onclick="devSetCat('Barrera de acceso')">🚧 Barrera de acceso · 3</div>
+        <div class="dev-chip" data-cat="Actuador de luz" onclick="devSetCat('Actuador de luz')">💡 Actuador de luz · 1</div>
+        <div class="dev-chip" data-cat="Limnímetro" onclick="devSetCat('Limnímetro')">💧 Limnímetro · 1</div>
+        <div class="dev-chip" data-cat="Estación met." onclick="devSetCat('Estación met.')">🌤 Estación met. · 1</div>
+        <div class="dev-chip" data-cat="Actuador de puerta" onclick="devSetCat('Actuador de puerta')">🚪 Actuador de puerta · 1</div>
+        <div class="dev-chip" data-cat="Actuador de exutorios" onclick="devSetCat('Actuador de exutorios')">△ Actuador de exutorios · 1</div>
+      </div>
+
+      <div id="devListView">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Inventario de dispositivos</div>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="dev-table">
+              <thead>
+                <tr>
+                  <th class="dev-th sort-active asc" data-sort="id" onclick="devSetSort('id')">Dispositivo</th>
+                  <th class="dev-th" data-sort="cat" onclick="devSetSort('cat')">Categoría</th>
+                  <th class="dev-th" data-sort="st" onclick="devSetSort('st')">Estado</th>
+                  <th class="dev-th" data-sort="loc" onclick="devSetSort('loc')">Ubicación</th>
+                  <th class="dev-th" data-sort="last" onclick="devSetSort('last')">Últ. lectura</th>
+                  <th class="dev-th" data-sort="bat" onclick="devSetSort('bat')">Batería</th>
+                </tr>
+              </thead>
+              <tbody id="devTbody"></tbody>
+            </table>
+          </div>
+          <div class="dev-pagination" id="devPagination"></div>
+        </div>
+      </div>
+      <div id="devDetailView" style="display:none"></div>
+
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         MAQUINARIA
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-maquinaria">
+
+      <!-- KPIs -->
+      <div class="kpi-row">
+        <div class="kpi">
+          <div class="kpi-value" id="maqKpiTotal">31</div>
+          <div class="kpi-label">Total maquinaria</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value" style="color:var(--green)" id="maqKpiEnUso">0</div>
+          <div class="kpi-label">En uso ahora</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value" style="color:var(--red)" id="maqKpiFuera">0</div>
+          <div class="kpi-label">Fuera de servicio</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-value" id="maqKpiFuel">—</div>
+          <div class="kpi-label">Combustible medio</div>
+        </div>
+      </div>
+
+      <!-- Chips de categoría -->
+      <div class="dev-chips">
+        <div class="maq-chip active" data-cat="Todas"        onclick="maqSetCat('Todas')">Todas · 31</div>
+        <div class="maq-chip"        data-cat="Pala grande"  onclick="maqSetCat('Pala grande')">🚜 Pala grande · 19</div>
+        <div class="maq-chip"        data-cat="Pala mediana" onclick="maqSetCat('Pala mediana')">🚜 Pala mediana · 11</div>
+        <div class="maq-chip"        data-cat="Grúa"         onclick="maqSetCat('Grúa')">🏗 Grúa · 1</div>
+      </div>
+
+      <div id="maqListView">
+        <div class="card">
+          <div class="card-header">
+            <div class="card-title"><span class="card-title-bar" style="background:var(--amber)"></span>Inventario de maquinaria</div>
+            <span id="maqCount" style="font-size:11px;color:var(--text3);margin-left:8px"></span>
+          </div>
+          <div style="overflow-x:auto">
+            <table class="dev-table">
+              <thead>
+                <tr>
+                  <th class="dev-th">ID</th>
+                  <th class="dev-th">Tipo</th>
+                  <th class="dev-th">Estado</th>
+                  <th class="dev-th">Ubicación</th>
+                  <th class="dev-th">Última señal</th>
+                  <th class="dev-th">Combustible</th>
+                </tr>
+              </thead>
+              <tbody id="maqTbody"></tbody>
+            </table>
+          </div>
+          <div class="dev-pagination" id="maqPagination"></div>
+        </div>
+      </div>
+      <div id="maqDetailView" style="display:none"></div>
+
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         MAPA DE DISPOSITIVOS
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-mapa" style="padding:0;height:100%;overflow:hidden;">
+      <div class="map-outer" style="height:100%;">
+
+        <!-- Filter chips row -->
+        <div style="background:var(--surface);border-bottom:1px solid var(--border);padding:8px 18px;display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap;">
+          <div class="map-search-wrap">
+            <span class="map-search-ico">🔍</span>
+            <input class="map-search-input" id="mapSearch" placeholder="Buscar dispositivo…" oninput="mapApplyFilters()">
+          </div>
+          <div class="map-chips" id="mapChips">
+            <div class="map-chip on" data-type="all" onclick="mapFilterChip(this,'all')">Todos</div>
+            <div class="map-chip" data-type="PRT"  onclick="mapFilterChip(this,'PRT')">Puertas</div>
+            <div class="map-chip" data-type="TMP"  onclick="mapFilterChip(this,'TMP')">Temperatura</div>
+            <div class="map-chip" data-type="CO2"  onclick="mapFilterChip(this,'CO2')">Calidad aire</div>
+            <div class="map-chip" data-type="MAQN" onclick="mapFilterChip(this,'MAQN')">Maquinaria</div>
+            <div class="map-chip" data-type="ILM"  onclick="mapFilterChip(this,'ILM')">Iluminación</div>
+            <div class="map-chip" data-type="BSC"  onclick="mapFilterChip(this,'BSC')">Básculas</div>
+            <div class="map-chip" data-type="BRR"  onclick="mapFilterChip(this,'BRR')">Barreras</div>
+            <div class="map-chip" data-type="EXT"  onclick="mapFilterChip(this,'EXT')">Exutorios</div>
+            <div class="map-chip danger" data-type="alert" onclick="mapFilterChip(this,'alert')">Alertas</div>
+          </div>
+        </div>
+
+        <!-- Edit toolbar -->
+        <div class="map-toolbar" id="mapEditToolbar" style="display:none;">
+          <span class="map-toolbar-label">Añadir:</span>
+          <button class="map-add-btn" id="mapAddBtn-MAQN"  onclick="mapStartAdd('MAQN','🚜','#D97B0E','Maquinaria',this)">🚜 Maquinaria</button>
+          <button class="map-add-btn" id="mapAddBtn-PRT"   onclick="mapStartAdd('PRT','🚪','#16A34A','Puerta',this)">🚪 Puerta</button>
+          <button class="map-add-btn" id="mapAddBtn-TMP"   onclick="mapStartAdd('TMP','🌡','#2563EB','Temperatura',this)">🌡 Temp.</button>
+          <button class="map-add-btn" id="mapAddBtn-CO2"   onclick="mapStartAdd('CO2','🌬','#16A34A','Calidad aire',this)">🌬 CO₂</button>
+          <button class="map-add-btn" id="mapAddBtn-BSC"   onclick="mapStartAdd('BSC','⚖','#16A34A','Báscula',this)">⚖ Báscula</button>
+          <button class="map-add-btn" id="mapAddBtn-BRR"   onclick="mapStartAdd('BRR','🚧','#D97B0E','Barrera',this)">🚧 Barrera</button>
+          <button class="map-add-btn" id="mapAddBtn-ILM"   onclick="mapStartAdd('ILM','💡','#16A34A','Iluminación',this)">💡 Luz</button>
+          <button class="map-add-btn" id="mapAddBtn-EXT"   onclick="mapStartAdd('EXT','△','#D97B0E','Exutorio',this)">△ Exutorio</button>
+          <div class="map-et-sep"></div>
+          <span class="map-et-hint" id="mapEtHint">Arrastra · Pasa el ratón para eliminar</span>
+          <div class="map-et-sep"></div>
+          <button class="map-save-btn"   onclick="mapSavePositions()">💾 Guardar</button>
+          <button class="map-cancel-btn" onclick="mapCancelEdit()">✕ Cancelar</button>
+        </div>
+
+        <!-- Map canvas -->
+        <div class="map-body" id="mapBody" style="flex:1;min-height:0;">
+          <div class="map-container-inner" id="mapContainerInner">
+            <img class="map-img-el" id="mapImgEl" src="mapa_terminal.png" alt="SmartPort Map"/>
+          </div>
+
+          <!-- Tooltip -->
+          <div class="map-tooltip" id="mapTip">
+            <div class="map-tip-name" id="mapTipName"></div>
+            <div class="map-tip-row"><span class="map-tip-dot" id="mapTipDot"></span><span id="mapTipStatus"></span></div>
+            <div class="map-tip-sub" id="mapTipSub"></div>
+            <div style="color:var(--amber);font-size:10px;margin-top:6px;font-style:italic;">Click para ver panel</div>
+          </div>
+
+          <!-- Legend -->
+          <div class="map-legend">
+            <div class="map-legend-title">Leyenda</div>
+            <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--green)"></span>Operativo</div>
+            <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--amber)"></span>Aviso / bat. baja</div>
+            <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--red)"></span>Alerta activa</div>
+            <div class="map-legend-row"><span class="map-legend-dot" style="background:var(--text3)"></span>Sin comunicación</div>
+          </div>
+
+          <!-- Zoom -->
+          <div class="map-zoom-controls">
+            <div class="map-zoom-btn" onclick="mapZoomIn()">+</div>
+            <div class="map-zoom-level" id="mapZoomLevel">100%</div>
+            <div class="map-zoom-btn" id="mapZoomOutBtn" onclick="mapZoomOut()">−</div>
+            <div class="map-zoom-btn" onclick="mapZoomReset()" style="font-size:13px;margin-top:4px;">⟲</div>
+          </div>
+
+          <!-- Device panel -->
+          <div class="map-dev-panel" id="mapDevPanel">
+            <div class="map-dev-panel-hdr">
+              <div class="map-dev-panel-icon" id="mapPanelIcon"></div>
+              <div style="flex:1;min-width:0;">
+                <div style="display:flex;align-items:center;gap:6px;margin-bottom:2px;">
+                  <div class="map-dev-panel-title" id="mapPanelTitle">—</div>
+                  <span class="map-panel-status-badge" id="mapPanelStatusBadge"></span>
+                </div>
+                <div class="map-dev-panel-sub" id="mapPanelSub">—</div>
+              </div>
+              <div class="map-dev-panel-close" onclick="mapClosePanel()">✕</div>
+            </div>
+            <div class="map-dev-panel-body" id="mapPanelBody"></div>
+          </div>
+        </div>
+
+        <!-- Status bar -->
+        <div class="map-statusbar">
+          <span><span class="map-sb-dot" style="background:var(--green)"></span>13 online</span>
+          <span><span class="map-sb-dot" style="background:var(--red)"></span>3 alertas</span>
+          <span><span class="map-sb-dot" style="background:var(--amber)"></span>2 bat. baja</span>
+          <span id="mapFilterStatus" style="color:var(--amber);font-weight:500;display:none"></span>
+          <span class="map-sb-time">Actualizado 08/04/26 12:36</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         ALARMAS
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-alarmas">
+      <div class="kpi-row">
+        <div class="kpi kpi-red-bg">
+          <div class="kpi-icon" style="background:var(--red-light)">🚨</div>
+          <div class="kpi-label">Críticas</div>
+          <div class="kpi-value">3</div>
+          <div class="kpi-sub" style="color:#991B1B">2 sin reconocer</div>
+        </div>
+        <div class="kpi kpi-amber-bg">
+          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-label">Altas</div>
+          <div class="kpi-value">5</div>
+          <div class="kpi-sub" style="color:#92400E">2 sin reconocer</div>
+        </div>
+        <div class="kpi kpi-blue-bg">
+          <div class="kpi-icon" style="background:var(--blue-light)">🔔</div>
+          <div class="kpi-label">Medias</div>
+          <div class="kpi-value">5</div>
+          <div class="kpi-sub">Todas reconocidas</div>
+        </div>
+        <div class="kpi kpi-green-bg">
+          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-label">Resueltas hoy</div>
+          <div class="kpi-value">5</div>
+          <div class="kpi-sub">+2 respecto a ayer</div>
+        </div>
+      </div>
+
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title">
+            <span class="card-title-bar" style="background:var(--red)"></span>
+            Alarmas activas
+            <span id="alarmaBadge" style="margin-left:4px;background:#FEE2E2;color:#991B1B;border:1px solid #FCA5A5;padding:1px 8px;border-radius:20px;font-size:10px;font-weight:600">13</span>
+          </div>
+          <div style="display:flex;gap:6px">
+            <button class="btn-ghost" style="font-size:11px;padding:4px 12px" onclick="alarmasRender()">↻ Actualizar</button>
+            <button class="btn-ghost" style="font-size:11px;padding:4px 12px" onclick="alarmasAckTodas()">✓ Reconocer todas</button>
+            <button class="btn-primary" style="font-size:11px;padding:4px 14px">+ Nueva alarma manual</button>
+          </div>
+        </div>
+        <div style="padding:8px 14px 0;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
+          <button class="maq-chip active" onclick="alarmasFiltrar('todas')" data-af="todas">Todas · 13</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('critica')" data-af="critica">🔴 Críticas · 3</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('alta')" data-af="alta">🟡 Altas · 5</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('media')" data-af="media">🔵 Medias · 5</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('noack')" data-af="noack">Sin reconocer · 4</button>
+        </div>
+        <div id="alarmasActiveList"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--green)"></span>Resueltas hoy</div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>ID</th><th>Máquina</th><th>Severidad</th><th>Descripción</th><th>Resuelta</th><th>Técnico</th></tr></thead>
+            <tbody id="alarmasHistTbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- ══════════════════════════════════════════════
+         CONTROL DE DAÑOS
+    ══════════════════════════════════════════════ -->
+    <div class="page" id="page-danos">
+      <div class="kpi-row">
+        <div class="kpi kpi-green-bg">
+          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-label">Sin incidencias</div>
+          <div class="kpi-value">3</div>
+          <div class="kpi-sub">Esta semana</div>
+        </div>
+        <div class="kpi kpi-amber-bg">
+          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-label">Daño leve</div>
+          <div class="kpi-value">3</div>
+          <div class="kpi-sub">Sin impacto operativo</div>
+        </div>
+        <div class="kpi kpi-red-bg">
+          <div class="kpi-icon" style="background:var(--red-light)">🛑</div>
+          <div class="kpi-label">Requieren revisión</div>
+          <div class="kpi-value">2</div>
+          <div class="kpi-sub">Acción recomendada</div>
+        </div>
+        <div class="kpi kpi-blue-bg">
+          <div class="kpi-icon" style="background:var(--blue-light)">📋</div>
+          <div class="kpi-label">Inspecciones (semana)</div>
+          <div class="kpi-value">8</div>
+          <div class="kpi-sub">01/05 — 07/05/26</div>
+        </div>
+      </div>
+
+      <!-- Nueva inspección -->
+      <div class="card" id="danoFormCard" style="overflow:hidden">
+        <div class="form-card-accent" style="background:var(--blue)"></div>
+        <div class="card-header" style="cursor:pointer" onclick="toggleFormCard('danoFormBody','danoCollapseBtn')">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Nueva inspección</div>
+          <div style="display:flex;align-items:center;gap:8px">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span style="font-size:9px;color:var(--text3);font-weight:700;text-transform:uppercase;letter-spacing:.05em">ID</span>
+              <div style="font-size:11px;color:var(--text2);font-family:var(--mono);background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 9px" id="danoNextId">INSP-0049</div>
+            </div>
+            <button id="danoCollapseBtn" class="form-collapse-btn" onclick="event.stopPropagation();toggleFormCard('danoFormBody','danoCollapseBtn')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="danoFormBody" style="padding:14px 16px">
+          <div class="form-step-label"><span class="form-step-num">1</span>Datos de la inspección</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:8px;margin-bottom:6px;align-items:start">
+            <div>
+              <label class="dano-form-label">Máquina</label>
+              <select id="danoMaqSel" class="dano-form-input" onchange="danoMaqSelChange()"></select>
+              <div id="danoMaqOtroWrap" style="display:none;margin-top:6px">
+                <input type="text" id="danoMaqOtro" class="dano-form-input" placeholder="Especifica la máquina...">
+              </div>
+            </div>
+            <div>
+              <label class="dano-form-label">Técnico</label>
+              <input type="text" id="danoTecInput" class="dano-form-input" placeholder="Nombre del técnico">
+            </div>
+            <div>
+              <label class="dano-form-label">Fecha</label>
+              <input type="date" id="danoFechaInput" class="dano-form-input">
+            </div>
+            <div>
+              <label class="dano-form-label">Hora</label>
+              <input type="time" id="danoHoraInput" class="dano-form-input">
+            </div>
+          </div>
+          <div class="form-sep"></div>
+          <div class="form-step-label"><span class="form-step-num">2</span>Evaluación por zona</div>
+          <div class="dano-zones-grid" id="danoZonesGrid"></div>
+          <div class="form-sep"></div>
+          <div class="form-step-label"><span class="form-step-num">3</span>Observaciones</div>
+          <textarea id="danoNotas" class="dano-form-input" rows="3" placeholder="Describe los daños observados o cualquier incidencia relevante..." style="resize:vertical"></textarea>
+          <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+            <button class="btn-ghost" onclick="danosResetForm()">Limpiar</button>
+            <button class="btn-primary" onclick="danosSubmit()">Registrar inspección →</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Historial completo -->
+      <div class="card">
+        <div class="card-header" style="cursor:pointer" onclick="toggleFormCard('danoHistBody','danoHistCollapseBtn')">
+          <div class="card-title"><span class="card-title-bar" style="background:var(--violet)"></span>Historial completo</div>
+          <div style="display:flex;gap:8px;align-items:center">
+            <input type="text" placeholder="Buscar máquina, técnico..." class="dano-form-input" style="width:200px" oninput="danosFiltrar(this.value)" onclick="event.stopPropagation()">
+            <button class="btn-ghost" style="font-size:11px;padding:4px 12px" onclick="event.stopPropagation()">Exportar</button>
+            <button id="danoHistCollapseBtn" class="form-collapse-btn collapsed" onclick="event.stopPropagation();toggleFormCard('danoHistBody','danoHistCollapseBtn')">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            </button>
+          </div>
+        </div>
+        <div id="danoHistBody" style="display:none">
+        <div class="table-wrap">
+          <table>
+            <thead><tr>
+              <th>ID</th><th>Máquina</th><th>Técnico</th><th>Fecha</th>
+              <th style="text-align:center">Cabina</th>
+              <th style="text-align:center">Cristales</th>
+              <th style="text-align:center">Guardabr.</th>
+              <th style="text-align:center">Carrocería</th>
+              <th style="text-align:center">Iluminac.</th>
+              <th style="text-align:center">Neumátic.</th>
+              <th style="text-align:center">Hidrául.</th>
+              <th>Estado</th><th>Acciones</th>
+            </tr></thead>
+            <tbody id="danoHistTbody"></tbody>
+          </table>
+        </div>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /scroll-area -->
+
+  <!-- Resolución de inspección overlay -->
+  <div id="danoResolveOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:300;align-items:center;justify-content:center">
+    <div class="card" style="width:440px;max-width:92vw;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.25)">
+      <div class="form-card-accent" style="background:var(--green)"></div>
+      <div class="card-header">
+        <div class="card-title"><span class="card-title-bar" style="background:var(--green)"></span>Cerrar inspección</div>
+        <div style="font-size:11px;color:var(--text2);font-family:var(--mono);background:var(--surface2);border:1px solid var(--border);border-radius:5px;padding:2px 9px" id="danoResolveId">—</div>
+      </div>
+      <div style="padding:14px 16px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:12px">
+          <div>
+            <label class="dano-form-label">Técnico resolutor *</label>
+            <input type="text" id="danoResolveTec" class="dano-form-input" placeholder="Nombre del técnico">
+          </div>
+          <div>
+            <label class="dano-form-label">Fecha de cierre *</label>
+            <input type="date" id="danoResolveFecha" class="dano-form-input">
+          </div>
+        </div>
+        <div>
+          <label class="dano-form-label">Observaciones de cierre</label>
+          <textarea id="danoResolveNotas" class="dano-form-input" rows="3" placeholder="Describe la solución aplicada..." style="resize:vertical"></textarea>
+        </div>
+        <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:12px">
+          <button class="btn-ghost" onclick="danosCloseResolve()">Cancelar</button>
+          <button class="btn-primary" style="background:var(--green);border-color:var(--green)" onclick="danosSubmitResolve()">Confirmar resolución →</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div><!-- /main -->
+
+<template id="tpl-pm22">
+  <div class="p-big-status warn">🚜 <span>PM-22 — Pala · Ocupada</span><span class="p-aside">4.2 h hoy</span></div>
+  <div class="p-metric-grid">
+    <div class="p-metric-tile"><div class="p-metric-label">Horas usadas hoy</div><div class="p-metric-val">4.2<span class="p-metric-unit"> h</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Distancia hoy</div><div class="p-metric-val">12.8<span class="p-metric-unit"> km</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Consumo medio</div><div class="p-metric-val">21.4<span class="p-metric-unit"> l/h</span></div></div>
+    <div class="p-metric-tile" style="background:var(--amber-bg);border-color:var(--amber-bd)"><div class="p-metric-label" style="color:var(--amber)">Estado</div><div class="p-metric-val" style="font-size:16px;color:var(--amber)">Ocupada</div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Combustible</span><div class="p-fuel-wrap"><span class="p-val">83.5%</span><div class="p-fuel-bar"><div class="p-fuel-fill" style="width:83.5%"></div></div></div></div>
+  <div class="p-row"><span class="p-label">Ubicación GPS</span><span class="p-val" style="font-family:var(--mono);font-size:11px">39.9558, 0.0122</span></div>
+  <div class="p-row"><span class="p-label">Alarmas activas</span><span class="p-val"><span class="p-badge p-badge-green">0 — Todo ok</span></span></div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:00</span></div>
+  <div class="p-row"><span class="p-label">Próx. mantenimiento</span><span class="p-val">En 67 h</span></div>
+  <div class="p-alert p-alert-amber">⚠ Batería baja — 18%</div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Forzar actualización</button><button class="p-btn p-btn-green" onclick="maqVerFichaFromMap('PG-48')">🔍 Ver ficha</button><button class="p-btn p-btn-violet" onclick="maqOpenFromMap('PG-48')">📊 Medidas</button></div>
+</template>
+<template id="tpl-pg34">
+  <div class="p-big-status closed">🚜 <span>PG-34 — Operativo</span><span class="p-aside">Libre</span></div>
+  <div class="p-metric-grid">
+    <div class="p-metric-tile"><div class="p-metric-label">Horas usadas hoy</div><div class="p-metric-val">2.1<span class="p-metric-unit"> h</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Distancia hoy</div><div class="p-metric-val">8.4<span class="p-metric-unit"> km</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Consumo medio</div><div class="p-metric-val">19.8<span class="p-metric-unit"> l/h</span></div></div>
+    <div class="p-metric-tile" style="background:var(--green-bg);border-color:var(--green-bd)"><div class="p-metric-label" style="color:var(--green)">Estado</div><div class="p-metric-val" style="font-size:16px;color:var(--green)">Libre</div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Combustible</span><div class="p-fuel-wrap"><span class="p-val">67%</span><div class="p-fuel-bar"><div class="p-fuel-fill" style="width:67%"></div></div></div></div>
+  <div class="p-row"><span class="p-label">Ubicación GPS</span><span class="p-val" style="font-family:var(--mono);font-size:11px">39.9541, 0.0138</span></div>
+  <div class="p-row"><span class="p-label">Alarmas activas</span><span class="p-val"><span class="p-badge p-badge-green">0 — Todo ok</span></span></div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:05</span></div>
+  <div class="p-row"><span class="p-label">Próx. mantenimiento</span><span class="p-val">En 124 h</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Forzar actualización</button><button class="p-btn p-btn-green" onclick="maqVerFichaFromMap(window._mapMachineLabel)">🔍 Ver ficha</button><button class="p-btn p-btn-violet" onclick="maqOpenFromMap(window._mapMachineLabel)">📊 Medidas</button></div>
+</template>
+<template id="tpl-puerta5">
+  <div class="p-big-status closed">🚪 <span>Cerrada</span><span class="p-aside">Hace 14 min</span></div>
+  <div class="p-io-grid">
+    <div class="p-io-box"><div class="p-io-label">Entradas</div><div class="p-row"><span class="p-label">Sensor ext. (IN1)</span><span class="p-val"><span class="p-badge p-badge-green">Activo</span></span></div><div class="p-row"><span class="p-label">Sensor int. (IN2)</span><span class="p-val"><span class="p-badge p-badge-gray">Inactivo</span></span></div></div>
+    <div class="p-io-box"><div class="p-io-label">Salidas</div><div class="p-row"><span class="p-label">Motor (OUT1)</span><span class="p-val"><span class="p-badge p-badge-gray">Inactivo</span></span></div><div class="p-row"><span class="p-label">Alarma (OUT2)</span><span class="p-val"><span class="p-badge p-badge-gray">Off</span></span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:25:38</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-green p-btn-lg">Cerrar</button><button class="p-btn p-btn-red p-btn-lg">Abrir</button></div>
+</template>
+<template id="tpl-puerta1">
+  <div class="p-big-status open">🚪 <span>Abierta</span><span class="p-aside">Hace 7 min</span></div>
+  <div class="p-row"><span class="p-label">Batería</span><span class="p-val"><span class="p-dot p-dot-green"></span>100%</span></div>
+  <div class="p-row"><span class="p-label">Temperatura interior</span><span class="p-val">32.0 °C</span></div>
+  <div class="p-row"><span class="p-label">Humedad</span><span class="p-val">54.5%</span></div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:31</span></div>
+  <div class="p-alert p-alert-amber">⚠ Puerta abierta hace más de 5 minutos</div>
+  <div class="p-btn-row"><button class="p-btn p-btn-green p-btn-lg">Cerrar puerta</button><button class="p-btn p-btn-red p-btn-lg">Forzar apertura</button></div>
+</template>
+<template id="tpl-tmp1">
+  <div class="p-metric-grid">
+    <div class="p-metric-tile"><div class="p-metric-label">Temperatura</div><div class="p-metric-val">29.5<span class="p-metric-unit"> °C</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Humedad</div><div class="p-metric-val">50.1<span class="p-metric-unit"> %</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Batería</span><span class="p-val"><span class="p-dot p-dot-green"></span>100% <span class="p-badge p-badge-green">Excelente</span></span></div>
+  <div class="p-row"><span class="p-label">Última lectura</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:36</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Forzar lectura</button><button class="p-btn">Ver histórico</button></div>
+</template>
+<template id="tpl-tmp2">
+  <div class="p-metric-grid" style="grid-template-columns:1fr">
+    <div class="p-metric-tile"><div class="p-metric-label">Temperatura</div><div class="p-metric-val">11.2<span class="p-metric-unit"> °C</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Batería</span><span class="p-val" style="color:var(--red)">— sin datos</span></div>
+  <div class="p-row"><span class="p-label">Última lectura</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:20</span></div>
+  <div class="p-alert p-alert-amber">⚠ Sin datos de batería — verificar dispositivo</div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Forzar lectura</button></div>
+</template>
+<template id="tpl-co2_1">
+  <div class="p-sem-row ok"><span class="p-sem-label">CO₂</span><span class="p-sem-val">436 ppm</span><span class="p-badge p-badge-green">Bueno</span></div>
+  <div class="p-sem-row ok"><span class="p-sem-label">PM2.5</span><span class="p-sem-val">3 µg/m³</span><span class="p-badge p-badge-green">Bueno</span></div>
+  <div class="p-sem-row ok"><span class="p-sem-label">PM10</span><span class="p-sem-val">9 µg/m³</span><span class="p-badge p-badge-green">Bueno</span></div>
+  <div class="p-sem-row ok"><span class="p-sem-label">VOC</span><span class="p-sem-val">21 ppb</span><span class="p-badge p-badge-green">Normal</span></div>
+  <div class="p-sem-row"><span class="p-sem-label">Temperatura</span><span class="p-sem-val">22.3 °C</span></div>
+  <div class="p-sem-row"><span class="p-sem-label">Humedad</span><span class="p-sem-val">58.5%</span></div>
+  <div class="p-row" style="margin-top:10px"><span class="p-label">Última lectura</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:35:46</span></div>
+  <div class="p-alert p-alert-green">✓ Calidad del aire óptima</div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Forzar lectura</button><button class="p-btn">Ver histórico</button></div>
+</template>
+<template id="tpl-ilm1">
+  <div class="p-big-status on">💡 <span>Encendido</span><span class="p-aside">Manual</span></div>
+  <div class="p-row"><span class="p-label">Presencia</span><span class="p-val"><span class="p-dot p-dot-green"></span>Ocupado</span></div>
+  <div class="p-row"><span class="p-label">Luz natural</span><span class="p-val">Insuficiente</span></div>
+  <div class="p-row"><span class="p-label">Emergencia</span><span class="p-val"><span class="p-badge p-badge-green">Normal</span></span></div>
+  <div class="p-section-label">Consumo hoy</div>
+  <div class="p-metric-grid">
+    <div class="p-metric-tile"><div class="p-metric-label">Energía</div><div class="p-metric-val">12.4<span class="p-metric-unit"> kWh</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Horas encendido</div><div class="p-metric-val">6.5<span class="p-metric-unit"> h</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Próx. mantenimiento</span><span class="p-val">15/05/26</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-red p-btn-lg">Apagar</button><button class="p-btn p-btn-green p-btn-lg">Encender</button><button class="p-btn p-btn-blue">Modo auto</button></div>
+</template>
+<template id="tpl-brr1">
+  <div class="p-big-status closed">🚧 <span>Barrera cerrada</span></div>
+  <div class="p-row"><span class="p-label">Última matrícula</span><span class="p-val" style="font-family:var(--mono);font-size:14px;letter-spacing:.05em">5594-LCB</span></div>
+  <div class="p-row"><span class="p-label">Dirección</span><span class="p-val"><span class="p-badge p-badge-blue">Entrada</span></span></div>
+  <div class="p-row"><span class="p-label">Tipo</span><span class="p-val">Parking</span></div>
+  <div class="p-row"><span class="p-label">Camiones en terminal</span><span class="p-val">34 camiones</span></div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:31:05</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-green p-btn-lg">Abrir barrera</button><button class="p-btn p-btn-red p-btn-lg">Cerrar barrera</button></div>
+</template>
+<template id="tpl-ext1">
+  <div class="p-row"><span class="p-label">Estado general</span><span class="p-val"><span class="p-badge p-badge-amber">Parcialmente abierto</span></span></div>
+  <div class="p-section-label">Control individual</div>
+  <div class="p-exu-row"><span class="p-exu-name">Almacén 1</span><span class="p-badge p-badge-gray">Cerrado</span><div style="display:flex;gap:5px"><button class="p-btn p-btn-green" style="padding:3px 11px;font-size:11.5px">Abrir</button><button class="p-btn p-btn-red" style="padding:3px 11px;font-size:11.5px" disabled>Cerrar</button></div></div>
+  <div class="p-exu-row"><span class="p-exu-name">Almacén 2</span><span class="p-badge p-badge-gray">Cerrado</span><div style="display:flex;gap:5px"><button class="p-btn p-btn-green" style="padding:3px 11px;font-size:11.5px">Abrir</button><button class="p-btn p-btn-red" style="padding:3px 11px;font-size:11.5px" disabled>Cerrar</button></div></div>
+  <div class="p-exu-row error"><span class="p-exu-name">Almacén 3</span><span class="p-badge p-badge-red">Sin com.</span><div style="display:flex;gap:5px"><button class="p-btn" style="padding:3px 11px;font-size:11.5px" disabled>Abrir</button><button class="p-btn" style="padding:3px 11px;font-size:11.5px" disabled>Cerrar</button></div></div>
+  <div class="p-exu-row alerta"><span class="p-exu-name">Almacén 4 ⚠</span><span class="p-badge p-badge-green">Abierto</span><div style="display:flex;gap:5px"><button class="p-btn p-btn-green" style="padding:3px 11px;font-size:11.5px" disabled>Abrir</button><button class="p-btn p-btn-red" style="padding:3px 11px;font-size:11.5px">Cerrar</button></div></div>
+  <div class="p-exu-row"><span class="p-exu-name">Almacén 5</span><span class="p-badge p-badge-green">Abierto</span><div style="display:flex;gap:5px"><button class="p-btn p-btn-green" style="padding:3px 11px;font-size:11.5px" disabled>Abrir</button><button class="p-btn p-btn-red" style="padding:3px 11px;font-size:11.5px">Cerrar</button></div></div>
+  <div class="p-alert p-alert-red">⚠ Sin comunicación Alm. 3 — más de 15 min</div>
+  <div class="p-alert p-alert-amber" style="margin-top:6px">⚠ Alm. 4 abierto hace más de 45 min</div>
+</template>
+<template id="tpl-bsc1">
+  <div class="p-metric-grid-3">
+    <div class="p-metric-tile"><div class="p-metric-label">Peso Bruto</div><div class="p-metric-val" style="font-size:16px">38.200<span class="p-metric-unit"> kg</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Tara est.</div><div class="p-metric-val" style="font-size:16px">14.500<span class="p-metric-unit"> kg</span></div></div>
+    <div class="p-metric-tile" style="background:var(--blue-bg);border-color:var(--blue-bd)"><div class="p-metric-label" style="color:var(--blue)">Carga Neta</div><div class="p-metric-val" style="font-size:16px;color:var(--blue)">23.700<span class="p-metric-unit"> kg</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Matrícula en báscula</span><span class="p-val" style="font-family:var(--mono);font-size:14px;letter-spacing:.05em;font-weight:600">1234-GHL</span></div>
+  <div class="p-row"><span class="p-label">Pesajes hoy</span><span class="p-val">14</span></div>
+  <div class="p-row"><span class="p-label">Última pesada</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:33</span></div>
+  <div class="p-section-label">Últimos 30 min</div>
+  <table class="p-tbl">
+    <thead><tr><th>Hora</th><th>Matrícula</th><th>Neto</th></tr></thead>
+    <tbody>
+      <tr><td style="font-family:var(--mono);font-size:10.5px">12:33</td><td style="font-family:var(--mono)">1234-GHL</td><td style="color:var(--blue);font-weight:600">23.700 kg</td></tr>
+      <tr><td style="font-family:var(--mono);font-size:10.5px">12:21</td><td style="font-family:var(--mono)">7823-MNP</td><td style="color:var(--blue);font-weight:600">25.850 kg</td></tr>
+      <tr><td style="font-family:var(--mono);font-size:10.5px">12:08</td><td style="font-family:var(--mono)">3301-FKR</td><td style="color:var(--blue);font-weight:600">22.300 kg</td></tr>
+      <tr><td style="font-family:var(--mono);font-size:10.5px">12:04</td><td style="font-family:var(--mono)">9045-ZBT</td><td style="color:var(--blue);font-weight:600">28.100 kg</td></tr>
+    </tbody>
+  </table>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Ver histórico completo</button></div>
+</template>
+<template id="tpl-bsc2">
+  <div class="p-metric-grid-3">
+    <div class="p-metric-tile"><div class="p-metric-label">Peso Bruto</div><div class="p-metric-val" style="font-size:16px">43.560<span class="p-metric-unit"> kg</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Tara est.</div><div class="p-metric-val" style="font-size:16px">15.200<span class="p-metric-unit"> kg</span></div></div>
+    <div class="p-metric-tile" style="background:var(--blue-bg);border-color:var(--blue-bd)"><div class="p-metric-label" style="color:var(--blue)">Carga Neta</div><div class="p-metric-val" style="font-size:16px;color:var(--blue)">28.360<span class="p-metric-unit"> kg</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Matrícula en báscula</span><span class="p-val" style="font-family:var(--mono);font-size:14px;letter-spacing:.05em;font-weight:600">5591-HTV</span></div>
+  <div class="p-row"><span class="p-label">Pesajes hoy</span><span class="p-val">18</span></div>
+  <div class="p-row"><span class="p-label">Última pesada</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:33</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Ver histórico completo</button></div>
+</template>
+<template id="tpl-bsc4">
+  <div class="p-row"><span class="p-label">Peso Bruto</span><span class="p-val" style="color:var(--text-muted)">—</span></div>
+  <div class="p-row"><span class="p-label">Tara estimada</span><span class="p-val" style="color:var(--text-muted)">—</span></div>
+  <div class="p-row"><span class="p-label">Carga Neta</span><span class="p-val" style="color:var(--text-muted)">—</span></div>
+  <div class="p-row"><span class="p-label">Última pesada</span><span class="p-val" style="font-family:var(--mono);font-size:11px;color:var(--text-muted)">12/03/26 08:37</span></div>
+  <div class="p-alert p-alert-red">⚠ Sin datos desde hace 28 días — revisar conexión</div>
+  <div class="p-btn-row"><button class="p-btn p-btn-red">Reconectar</button></div>
+</template>
+<template id="tpl-rgo1">
+  <div class="p-big-status on">💧 <span>Riego activo</span><span class="p-aside">Zona Norte</span></div>
+  <div class="p-metric-grid">
+    <div class="p-metric-tile"><div class="p-metric-label">Caudal</div><div class="p-metric-val">12.3<span class="p-metric-unit"> l/min</span></div></div>
+    <div class="p-metric-tile"><div class="p-metric-label">Presión</div><div class="p-metric-val">2.4<span class="p-metric-unit"> bar</span></div></div>
+  </div>
+  <div class="p-row"><span class="p-label">Tiempo restante</span><span class="p-val">22 min</span></div>
+  <div class="p-row"><span class="p-label">Volumen total hoy</span><span class="p-val">340 l</span></div>
+  <div class="p-row"><span class="p-label">Última actualización</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:34</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-red p-btn-lg">Parar riego</button><button class="p-btn p-btn-blue">Programar</button></div>
+</template>
+<template id="tpl-cctv1">
+  <div class="p-big-status on">📹 <span>Cámara activa</span><span class="p-aside">1080p</span></div>
+  <div class="p-row"><span class="p-label">Resolución</span><span class="p-val">1920×1080</span></div>
+  <div class="p-row"><span class="p-label">FPS</span><span class="p-val">25 fps</span></div>
+  <div class="p-row"><span class="p-label">Almacenamiento</span><span class="p-val">78% usado</span></div>
+  <div class="p-row"><span class="p-label">Visión nocturna</span><span class="p-val"><span class="p-badge p-badge-green">Activa</span></span></div>
+  <div class="p-row"><span class="p-label">Última detección</span><span class="p-val" style="font-family:var(--mono);font-size:11px">08/04/26 12:30</span></div>
+  <div class="p-btn-row"><button class="p-btn p-btn-blue">Ver en vivo</button><button class="p-btn">Grabaciones</button></div>
+</template>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="js/map.js"></script>
+<!-- LOGIN OVERLAY -->
+<div id="loginOverlay" style="display:none;position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:500;align-items:center;justify-content:center">
+  <div class="card" style="width:380px;max-width:92vw;overflow:hidden;box-shadow:0 20px 60px rgba(0,0,0,.4)">
+    <div class="form-card-accent" style="background:var(--blue)"></div>
+    <div style="padding:28px 28px 24px">
+      <div style="margin-bottom:20px">
+        <div style="font-size:20px;font-weight:700;color:var(--text);margin-bottom:4px">SmartPort</div>
+        <div style="font-size:12px;color:var(--text3)">Terminal Port Sur Castellón</div>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Correo electrónico</label>
+        <input id="loginEmail" type="email" class="form-input" placeholder="usuario@psc.es" onkeydown="if(event.key==='Enter')loginSubmit()">
+      </div>
+      <div class="form-group" style="margin-top:12px">
+        <label class="form-label">Contraseña</label>
+        <input id="loginPass" type="password" class="form-input" placeholder="••••••••" onkeydown="if(event.key==='Enter')loginSubmit()">
+      </div>
+      <div id="loginError" style="font-size:11px;color:var(--red);margin-top:8px;min-height:16px"></div>
+      <button class="btn-primary" style="width:100%;margin-top:12px;justify-content:center" onclick="loginSubmit()">Iniciar sesión</button>
+      <div style="margin-top:16px;padding-top:12px;border-top:1px solid var(--border);font-size:10.5px;color:var(--text3)">
+        <div style="font-weight:600;margin-bottom:4px">Cuentas demo</div>
+        <div>operario@psc.es · <span style="font-family:var(--mono)">operario123</span></div>
+        <div>supervisor@psc.es · <span style="font-family:var(--mono)">supervisor123</span></div>
+        <div>admin@psc.es · <span style="font-family:var(--mono)">admin123</span></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script src="js/api.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
