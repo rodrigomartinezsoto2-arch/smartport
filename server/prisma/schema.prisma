@@ -35,6 +35,37 @@ enum TipoMano {
   GRUA
 }
 
+enum TipoCamion {
+  GRANELES
+  CISTERNA
+  PORTACONTENEDOR
+}
+
+enum EstadoCamion {
+  ENTRANDO
+  EN_CURSO
+  BASCULANDO
+  CARGANDO
+  ESPERANDO_PALA
+  EN_ESPERA
+  FINALIZADO
+  REVISAR
+}
+
+enum SeveridadAlarma {
+  BAJA
+  MEDIA
+  ALTA
+  CRITICA
+}
+
+enum TipoAlarma {
+  CAMION_TIEMPO
+  MAQUINARIA
+  STOCK_MINIMO
+  SISTEMA
+}
+
 model Usuario {
   id             Int              @id @default(autoincrement())
   email          String           @unique
@@ -96,6 +127,7 @@ model Maquinaria {
   buque          Buque?         @relation(fields: [buqueId], references: [id], onDelete: SetNull)
   intervenciones Intervencion[]
   inspZonas      InspeccionZona[]
+  alarmas        Alarma[]
 }
 
 model Intervencion {
@@ -191,4 +223,40 @@ model CampaStock {
   unidad    String   @default("t")
   creadoEn  DateTime @default(now())
   campa     Campa    @relation(fields: [campaId], references: [id], onDelete: Cascade)
+}
+
+model Estancia {
+  id          Int          @id @default(autoincrement())
+  matricula   String
+  articulo    String
+  cliente     String?
+  tipo        TipoCamion   @default(GRANELES)
+  acceso      String?
+  bascula     String?
+  almacen     String?
+  pesoEntrada Float?
+  pesoSalida  Float?
+  estado      EstadoCamion @default(ENTRANDO)
+  entradaEn   DateTime     @default(now())
+  salidaEn    DateTime?
+  creadoEn    DateTime     @default(now())
+  alarmas     Alarma[]
+}
+
+model Alarma {
+  id            Int             @id @default(autoincrement())
+  clave         String?         @unique
+  tipo          TipoAlarma
+  severidad     SeveridadAlarma
+  titulo        String
+  descripcion   String?
+  origen        String?
+  estanciaId    Int?
+  maquinariaId  Int?
+  reconocida    Boolean         @default(false)
+  resuelta      Boolean         @default(false)
+  creadoEn      DateTime        @default(now())
+  actualizadaEn DateTime        @default(now()) @updatedAt
+  estancia      Estancia?       @relation(fields: [estanciaId],   references: [id], onDelete: SetNull)
+  maquinaria    Maquinaria?     @relation(fields: [maquinariaId], references: [id], onDelete: SetNull)
 }

@@ -133,26 +133,45 @@ function estToggleForm() {
   btn.textContent  = open ? '+ Registrar camión' : '✕ Cancelar';
 }
 
-function estRegisterTruck() {
+async function estRegisterTruck() {
   const mat  = (document.getElementById('estRegMat').value  || '').trim().toUpperCase();
   const art  = (document.getElementById('estRegArt').value  || '').trim();
   const tipo = document.getElementById('estRegTipo').value;
   if (!mat || !art) { alert('Matrícula y artículo son obligatorios'); return; }
 
-  const now = new Date(DEMO_NOW);
+  const now  = new Date(DEMO_NOW);
   const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+  const almacen = tipo === 'cisterna' ? 'CISTERNA_3' : 'ALMACEN_X';
+
+  // Guardar en backend si está disponible
+  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
+    try {
+      await apiCreateEstancia({
+        matricula: mat,
+        articulo:  art,
+        cliente:   'Demo',
+        tipo,
+        acceso:    `ACCESS_1_1 · ${hhmm}`,
+        almacen,
+      });
+    } catch (e) {
+      console.warn('[Estancias] No se pudo guardar en backend:', e.message);
+    }
+  }
+
+  // Actualizar vista local (modo demo / offline)
   trucks.unshift({
     mat, art,
     cliente: 'Demo',
     acceso:  `ACCESS_1_1 · ${hhmm}`,
     bascula: '—',
     minutos: 0,
-    almacen: tipo === 'cisterna' ? 'CISTERNA_3' : 'ALMACEN_X',
+    almacen,
     peso:    '—',
     estado:  'Entrando',
     tipo,
     pesoSalida: null,
-    _live: true
+    _live: true,
   });
 
   renderEst(trucks);

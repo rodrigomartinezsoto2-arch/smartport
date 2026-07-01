@@ -120,6 +120,44 @@ async function apiGetCampas() {
   try { return await apiGet('/campas'); } catch { return null; }
 }
 
+// ─── Estancias ────────────────────────────────────────────────────────────────
+
+async function apiGetEstancias(todas = false) {
+  const qs = todas ? '?todas=true' : '';
+  return apiFetch(`/estancias${qs}`);
+}
+
+async function apiCreateEstancia(data) {
+  return apiPost('/estancias', data);
+}
+
+async function apiPatch(path, data) {
+  return apiFetch(path, { method: 'PATCH', body: JSON.stringify(data) });
+}
+
+async function apiUpdateEstancia(id, data) {
+  return apiPatch(`/estancias/${id}`, data);
+}
+
+// ─── Alarmas ──────────────────────────────────────────────────────────────────
+
+async function apiGetAlarmas(incluirResueltas = false) {
+  const qs = incluirResueltas ? '?resuelta=true' : '';
+  return apiFetch(`/alarmas${qs}`);
+}
+
+async function apiGetAlarmasResumen() {
+  return apiFetch('/alarmas/resumen');
+}
+
+async function apiAckAlarma(id) {
+  return apiPatch(`/alarmas/${id}/reconocer`, {});
+}
+
+async function apiResolverAlarma(id) {
+  return apiPatch(`/alarmas/${id}/resolver`, {});
+}
+
 // ─── Boot ─────────────────────────────────────────────────────────────────────
 
 async function apiProbe() {

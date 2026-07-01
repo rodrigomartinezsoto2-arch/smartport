@@ -10,7 +10,10 @@ const intervencionesRoutes= require('./routes/intervenciones.routes');
 const inspeccionesRoutes  = require('./routes/inspecciones.routes');
 const almacenesRoutes     = require('./routes/almacenes.routes');
 const campasRoutes        = require('./routes/campas.routes');
+const estanciasRoutes     = require('./routes/estancias.routes');
+const alarmasRoutes       = require('./routes/alarmas.routes');
 const errorHandler        = require('./middleware/errorHandler');
+const { startAlarmWorker } = require('./workers/alarmWorker');
 
 const app = express();
 
@@ -26,9 +29,12 @@ app.use('/api/intervenciones', intervencionesRoutes);
 app.use('/api/inspecciones',   inspeccionesRoutes);
 app.use('/api/almacenes',      almacenesRoutes);
 app.use('/api/campas',         campasRoutes);
+app.use('/api/estancias',      estanciasRoutes);
+app.use('/api/alarmas',        alarmasRoutes);
 
 app.use(errorHandler);
 
 app.listen(PORT, () => {
   console.log(`SmartPort API running on http://localhost:${PORT}`);
+  startAlarmWorker(60_000);
 });

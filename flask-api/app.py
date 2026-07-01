@@ -6,20 +6,21 @@ import os
 app = Flask(__name__)
 CORS(app)
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+BASE_DIR   = os.path.dirname(os.path.abspath(__file__))
+CLIENT_DIR = os.path.join(os.path.dirname(BASE_DIR), 'client')
 
 # Inicializar la base de datos al arrancar
 init_db()
 
-# ── Servir archivos estáticos existentes (CSS, JS, imágenes) ─────────────────
+# ── Servir el frontend desde ../client/ ──────────────────────────────────────
 
 @app.route('/')
 def index():
-    return send_from_directory(BASE_DIR, 'index.html')
+    return send_from_directory(CLIENT_DIR, 'index.html')
 
 @app.route('/<path:filename>')
 def static_files(filename):
-    return send_from_directory(BASE_DIR, filename)
+    return send_from_directory(CLIENT_DIR, filename)
 
 # ── API de Buques ─────────────────────────────────────────────────────────────
 

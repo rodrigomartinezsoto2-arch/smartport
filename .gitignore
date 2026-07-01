@@ -27,5 +27,8 @@ desktop.ini
 # Claude Code internal
 .claude/
 
+# Base de datos SQLite local (se regenera con app.py)
+*.db
+
 # Misc
 .sixth/

@@ -79,8 +79,17 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
 }
 .sb-item:hover { color: rgba(255,255,255,0.8); background: rgba(255,255,255,0.04); }
 .sb-item.active { color: #fff; background: rgba(245,158,11,0.1); border-left-color: var(--sidebar-active); }
-.sb-item-icon { font-size: 13px; width: 16px; text-align: center; opacity: 0.7; }
+.sb-item-icon { width: 16px; display:flex; align-items:center; justify-content:center; opacity: 0.65; flex-shrink:0; }
 .sb-item.active .sb-item-icon { opacity: 1; }
+.sb-item-icon svg { width:14px; height:14px; stroke-width:1.75; }
+.kpi-icon svg { width:17px; height:17px; stroke-width:1.75; }
+.search-ico svg { width:13px; height:13px; stroke-width:1.75; }
+.map-search-ico svg { width:12px; height:12px; stroke-width:1.75; opacity:.5; }
+.btn-ghost svg, .btn-primary svg { width:12px; height:12px; stroke-width:2; vertical-align:-1px; margin-right:3px; }
+.dev-chip svg { width:12px; height:12px; stroke-width:1.75; vertical-align:-1px; margin-right:2px; }
+.bq-tab-btn svg { width:12px; height:12px; stroke-width:1.75; vertical-align:-1px; margin-right:3px; }
+.alm-sec-tab svg { width:13px; height:13px; stroke-width:1.75; vertical-align:-2px; margin-right:3px; }
+.p-big-status svg { width:16px; height:16px; stroke-width:1.75; vertical-align:-2px; margin-right:4px; }
 .sb-badge {
   margin-left: auto; background: var(--red);
   color: #fff; font-size: 9px; font-weight: 700;
@@ -156,26 +165,31 @@ body { font-family: var(--font); background: var(--bg); color: var(--text); disp
 .kpi-row { display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 12px; }
 .kpi {
   background: var(--surface); border: 1px solid var(--border);
-  border-radius: var(--r); padding: 20px 22px;
+  border-radius: var(--r); padding: 16px 18px;
   position: relative; overflow: hidden; transition: border-color 0.15s;
+  display: grid;
+  grid-template-columns: 40px 1fr;
+  column-gap: 14px;
+  align-items: center;
 }
 .kpi:hover { border-color: var(--border2); }
 .kpi-stripe { position: absolute; top: 0; left: 0; right: 0; height: 3px; }
 .kpi-icon {
-  width: 34px; height: 34px; border-radius: 9px;
+  width: 40px; height: 40px; border-radius: 10px;
   display: flex; align-items: center; justify-content: center;
-  font-size: 17px; margin-bottom: 14px;
+  grid-column: 1; grid-row: 1 / 4; align-self: center;
 }
 .kpi-label {
   font-size: 10px; font-weight: 600; color: var(--text3);
-  letter-spacing: 0.07em; text-transform: uppercase; margin-bottom: 7px;
+  letter-spacing: 0.07em; text-transform: uppercase;
+  margin-bottom: 3px; grid-column: 2;
 }
 .kpi-value {
-  font-size: 38px; font-weight: 700; line-height: 1;
-  color: var(--text); letter-spacing: -0.02em;
+  font-size: 28px; font-weight: 700; line-height: 1;
+  color: var(--text); letter-spacing: -0.02em; grid-column: 2;
 }
-.kpi-value .unit { font-size: 16px; font-weight: 400; color: var(--text3); margin-left: 4px; }
-.kpi-sub { font-size: 11px; color: var(--text3); margin-top: 8px; }
+.kpi-value .unit { font-size: 13px; font-weight: 400; color: var(--text3); margin-left: 3px; }
+.kpi-sub { font-size: 11px; color: var(--text3); margin-top: 4px; grid-column: 2; }
 .kpi-warn { border-color: #FDE68A !important; }
 .kpi-warn .kpi-value { color: var(--amber); }
 

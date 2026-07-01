@@ -21,25 +21,24 @@
     </div>
   </div>
   <div class="sb-section">
-    <div class="sb-item" id="si-mapa" onclick="switchTab('mapa')"><span class="sb-item-icon">🗺</span>Mapa</div>
-    <div class="sb-item" onclick="switchTab('ops')"><span class="sb-item-icon">📊</span>Dashboard</div>
-    <div class="sb-item" id="si-dispositivos" onclick="switchTab('dispositivos')"><span class="sb-item-icon">📱</span>Dispositivos</div>
-    <div class="sb-item" id="si-maquinaria" onclick="switchTab('maquinaria')"><span class="sb-item-icon">⚙️</span>Maquinaria</div>
+    <div class="sb-item" id="si-mapa" onclick="switchTab('mapa')"><span class="sb-item-icon"><i data-lucide="map"></i></span>Mapa</div>
+    <div class="sb-item" onclick="switchTab('ops')"><span class="sb-item-icon"><i data-lucide="layout-dashboard"></i></span>Dashboard</div>
+    <div class="sb-item" id="si-dispositivos" onclick="switchTab('dispositivos')"><span class="sb-item-icon"><i data-lucide="scan-line"></i></span>Dispositivos</div>
+    <div class="sb-item" id="si-maquinaria" onclick="switchTab('maquinaria')"><span class="sb-item-icon"><i data-lucide="hard-hat"></i></span>Maquinaria</div>
   </div>
   <div class="sb-section">
     <div class="sb-section-label">Gestión</div>
-    <div class="sb-item active" id="si-estancias" onclick="switchTab('estancias')"><span class="sb-item-icon">🚛</span>Estancias<span class="sb-badge" style="display:none"></span></div>
-    <div class="sb-item" id="si-campas" onclick="switchTab('campas')"><span class="sb-item-icon">🏕</span>Campas</div>
-    <div class="sb-item" id="si-almacenes" onclick="switchTab('almacenes')"><span class="sb-item-icon">🏠</span>Almacenes</div>
-    <div class="sb-item"><span class="sb-item-icon">⬛</span>Coque</div>
-    <div class="sb-item"><span class="sb-item-icon">💧</span>Riego</div>
+    <div class="sb-item active" id="si-estancias" onclick="switchTab('estancias')"><span class="sb-item-icon"><i data-lucide="truck"></i></span>Estancias<span class="sb-badge" style="display:none"></span></div>
+    <div class="sb-item" id="si-campas" onclick="switchTab('campas')"><span class="sb-item-icon"><i data-lucide="layers"></i></span>Campas</div>
+    <div class="sb-item" id="si-almacenes" onclick="switchTab('almacenes')"><span class="sb-item-icon"><i data-lucide="warehouse"></i></span>Almacenes</div>
+    <div class="sb-item"><span class="sb-item-icon"><i data-lucide="box"></i></span>Coque</div>
+    <div class="sb-item"><span class="sb-item-icon"><i data-lucide="droplets"></i></span>Riego</div>
   </div>
   <div class="sb-section">
     <div class="sb-section-label">Operaciones</div>
-    <div class="sb-item" id="si-alarmas" onclick="switchTab('alarmas')"><span class="sb-item-icon">🔔</span>Alarmas<span class="sb-badge">4</span></div>
-
-    <div class="sb-item" id="si-maint" onclick="switchTab('maint')"><span class="sb-item-icon">🔧</span>Mantenimiento</div>
-    <div class="sb-item" id="si-danos" onclick="switchTab('danos')"><span class="sb-item-icon">🛡</span>Control daños</div>
+    <div class="sb-item" id="si-alarmas" onclick="switchTab('alarmas')"><span class="sb-item-icon"><i data-lucide="bell"></i></span>Alarmas<span class="sb-badge">4</span></div>
+    <div class="sb-item" id="si-maint" onclick="switchTab('maint')"><span class="sb-item-icon"><i data-lucide="wrench"></i></span>Mantenimiento</div>
+    <div class="sb-item" id="si-danos" onclick="switchTab('danos')"><span class="sb-item-icon"><i data-lucide="shield"></i></span>Control daños</div>
   </div>
 </aside>
 
@@ -53,9 +52,9 @@
     </div>
     <div class="topbar-right">
       <div class="live-pill"><span class="live-dot"></span>En vivo</div>
-      <button class="btn-ghost" id="mapEditBtn" style="display:none" onclick="mapToggleEdit()">✏️ Editar mapa</button>
+      <button class="btn-ghost" id="mapEditBtn" style="display:none" onclick="mapToggleEdit()"><i data-lucide="pencil"></i> Editar mapa</button>
       <button class="btn-ghost">Vista mapa</button>
-      <button class="btn-primary">↻ Refrescar</button>
+      <button class="btn-primary"><i data-lucide="refresh-cw"></i> Refrescar</button>
       <div id="userBadge" style="display:none;font-size:11px;font-weight:600;color:var(--text2);background:var(--surface2);border:1px solid var(--border);border-radius:20px;padding:4px 12px;cursor:pointer" onclick="logoutAction()" title="Cerrar sesión"></div>
     </div>
   </div>
@@ -70,28 +69,28 @@
       <div class="kpi-row">
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--blue)"></div>
-          <div class="kpi-icon" style="background:var(--blue-light)">🚛</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="truck"></i></div>
           <div class="kpi-label">Camiones en terminal</div>
           <div class="kpi-value" style="color:var(--blue)">8</div>
           <div class="kpi-sub">0 tarados · 8 activos</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--green)"></div>
-          <div class="kpi-icon" style="background:var(--green-light)">⏱</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="clock"></i></div>
           <div class="kpi-label">Tiempo medio estancia</div>
           <div class="kpi-value">42<span class="unit">min</span></div>
           <div class="kpi-sub" style="color:var(--green-text)">↑ Normal para este turno</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--violet)"></div>
-          <div class="kpi-icon" style="background:var(--violet-light)">📦</div>
+          <div class="kpi-icon" style="background:var(--violet-light)"><i data-lucide="package"></i></div>
           <div class="kpi-label">Materiales en curso</div>
           <div class="kpi-value" style="color:var(--violet)">3</div>
           <div class="kpi-sub">Clinker · Trigo · Arcilla</div>
         </div>
         <div class="kpi kpi-warn">
           <div class="kpi-stripe" style="background:var(--amber)"></div>
-          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Camión más tiempo</div>
           <div class="kpi-value">1h 42<span class="unit">m</span></div>
           <div class="kpi-sub" style="color:var(--amber-text);font-weight:600">5613LXJ — revisar</div>
@@ -166,7 +165,7 @@
 
       <!-- FILTER + TABLE -->
       <div class="filter-row">
-        <div class="search-wrap"><span class="search-ico">🔍</span><input class="search" id="estSearch" oninput="filterEst()" placeholder="Buscar matrícula, artículo o cliente…"/></div>
+        <div class="search-wrap"><span class="search-ico"><i data-lucide="search"></i></span><input class="search" id="estSearch" oninput="filterEst()" placeholder="Buscar matrícula, artículo o cliente…"/></div>
         <button class="btn-ghost">Filtros</button>
         <button class="btn-ghost">Exportar CSV</button>
         <button class="btn-primary" id="estRegBtn" onclick="estToggleForm()" style="margin-left:auto">+ Registrar camión</button>
@@ -213,28 +212,28 @@
       <div class="kpi-row">
         <div class="kpi kpi-amber-bg">
           <div class="kpi-stripe" style="background:var(--amber)"></div>
-          <div class="kpi-icon" style="background:var(--amber-light)">🏕</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="layers"></i></div>
           <div class="kpi-label">Campas activas</div>
           <div class="kpi-value">8</div>
           <div class="kpi-sub">Total gestionadas</div>
         </div>
         <div class="kpi kpi-red-bg">
           <div class="kpi-stripe" style="background:var(--red)"></div>
-          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Ocupación crítica</div>
           <div class="kpi-value">2</div>
           <div class="kpi-sub">C14 · C12 — &gt;85%</div>
         </div>
         <div class="kpi kpi-green-bg">
           <div class="kpi-stripe" style="background:var(--green)"></div>
-          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="check-circle"></i></div>
           <div class="kpi-label">Al día</div>
           <div class="kpi-value">4</div>
           <div class="kpi-sub">Ocupación &lt;60%</div>
         </div>
         <div class="kpi kpi-blue-bg">
           <div class="kpi-stripe" style="background:var(--blue)"></div>
-          <div class="kpi-icon" style="background:var(--blue-light)">📦</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="package"></i></div>
           <div class="kpi-label">Toneladas totales</div>
           <div class="kpi-value">273<span class="unit">k T</span></div>
           <div class="kpi-sub">Capacidad total: 598k T</div>
@@ -264,7 +263,7 @@
     <div class="page" id="page-maint">
       <div class="kpi-row">
         <div class="kpi kpi-red-bg">
-          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Vencidas / urgentes</div>
           <div class="kpi-value" id="maintKpiUrgente">—</div>
           <div class="kpi-sub">Requieren acción inmediata</div>
@@ -276,13 +275,13 @@
           <div class="kpi-sub">Planificar esta semana</div>
         </div>
         <div class="kpi kpi-green-bg">
-          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="check-circle"></i></div>
           <div class="kpi-label">Al día</div>
           <div class="kpi-value" id="maintKpiOk">—</div>
           <div class="kpi-sub">Sin actuación próxima</div>
         </div>
         <div class="kpi kpi-blue-bg">
-          <div class="kpi-icon" style="background:var(--blue-light)">🔧</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="wrench"></i></div>
           <div class="kpi-label">Máquinas monitorizadas</div>
           <div class="kpi-value" id="maintKpiTotal">—</div>
           <div class="kpi-sub">Palas grandes, medianas y grúas</div>
@@ -415,28 +414,28 @@
       <div class="kpi-row">
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--amber)"></div>
-          <div class="kpi-icon" style="background:var(--amber-light)">📤</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="arrow-up-right"></i></div>
           <div class="kpi-label">Salidas hoy</div>
           <div class="kpi-value">842<span class="unit">T</span></div>
           <div class="kpi-sub" style="color:var(--green-text)">▲ +12% vs ayer (752T)</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--blue)"></div>
-          <div class="kpi-icon" style="background:var(--blue-light)">🚢</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="anchor"></i></div>
           <div class="kpi-label">Buques en puerto</div>
           <div class="kpi-value" style="color:var(--blue)">13</div>
           <div class="kpi-sub">3 ⚡ prioridad · 10 descargando</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--green)"></div>
-          <div class="kpi-icon" style="background:var(--green-light)">💨</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="wind"></i></div>
           <div class="kpi-label">Viento</div>
           <div class="kpi-value">8<span class="unit">km/h</span></div>
           <div class="kpi-sub">07/05/26, 14:05 · Óptimas</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--violet)"></div>
-          <div class="kpi-icon" style="background:var(--violet-light)">🌡️</div>
+          <div class="kpi-icon" style="background:var(--violet-light)"><i data-lucide="thermometer"></i></div>
           <div class="kpi-label">Temperatura</div>
           <div class="kpi-value" style="color:var(--violet)">18.7<span class="unit">°C</span></div>
           <div class="kpi-sub">07/05/26, 14:05</div>
@@ -451,7 +450,7 @@
         <div class="card-header">
           <div class="card-title"><span class="card-title-bar" style="background:var(--blue)"></span>Buques en puerto</div>
           <div style="display:flex;align-items:center;gap:8px">
-            <span class="buque-strip-badge buque-strip-badge-red">⚡ 3 prioridad</span>
+            <span class="buque-strip-badge buque-strip-badge-red"><i data-lucide="zap" style="width:10px;height:10px;stroke-width:2;vertical-align:-1px;margin-right:2px"></i>3 prioridad</span>
             <span class="buque-strip-badge">13 buques</span>
             <button class="btn-ghost" id="buqueAddBtn" onclick="toggleBuqueForm()" style="font-size:12px;padding:5px 12px">+ Añadir buque</button>
           </div>
@@ -462,8 +461,8 @@
         <div id="buqueAddForm" style="display:none;border-top:1px solid var(--border);background:var(--surface2);border-radius:0 0 var(--r) var(--r)">
           <!-- tabs -->
           <div style="display:flex;border-bottom:1px solid var(--border);background:var(--surface)">
-            <button id="bqTabManual" class="bq-tab-btn active" onclick="toggleBuqueTab('manual')">📋 Buque en puerto</button>
-            <button id="bqTabImo"    class="bq-tab-btn"        onclick="toggleBuqueTab('imo')">🔍 Buscar por IMO</button>
+            <button id="bqTabManual" class="bq-tab-btn active" onclick="toggleBuqueTab('manual')"><i data-lucide="clipboard-list"></i> Buque en puerto</button>
+            <button id="bqTabImo"    class="bq-tab-btn"        onclick="toggleBuqueTab('imo')"><i data-lucide="search"></i> Buscar por IMO</button>
           </div>
           <!-- manual form -->
           <div id="bqFormManual" style="padding:14px 16px">
@@ -660,28 +659,28 @@
       <div class="kpi-row">
         <div class="kpi kpi-amber-bg">
           <div class="kpi-stripe" style="background:var(--amber)"></div>
-          <div class="kpi-icon" style="background:var(--amber-light)">🏠</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="warehouse"></i></div>
           <div class="kpi-label">Almacenes PSC</div>
           <div class="kpi-value">22.742<span class="unit">T</span></div>
           <div class="kpi-sub">41.600 T cap. · 54.7% ocup.</div>
         </div>
         <div class="kpi kpi-blue-bg">
           <div class="kpi-stripe" style="background:var(--blue)"></div>
-          <div class="kpi-icon" style="background:var(--blue-light)">🏭</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="building-2"></i></div>
           <div class="kpi-label">Almacenes EXTERNOS</div>
           <div class="kpi-value">43.762<span class="unit">T</span></div>
           <div class="kpi-sub">97.300 T cap. · 44.9% ocup.</div>
         </div>
         <div class="kpi kpi-green-bg">
           <div class="kpi-stripe" style="background:var(--green)"></div>
-          <div class="kpi-icon" style="background:var(--green-light)">📦</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="package"></i></div>
           <div class="kpi-label">Total almacenado</div>
           <div class="kpi-value">66.504<span class="unit">T</span></div>
           <div class="kpi-sub">39 almacenes gestionados</div>
         </div>
         <div class="kpi kpi-red-bg">
           <div class="kpi-stripe" style="background:var(--red)"></div>
-          <div class="kpi-icon" style="background:var(--red-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Sobrecapacidad</div>
           <div class="kpi-value">1</div>
           <div class="kpi-sub" style="color:var(--red-text)">HORBAGON_3 — 149%</div>
@@ -691,10 +690,10 @@
       <!-- Section switcher -->
       <div class="alm-sec-tabs">
         <div class="alm-sec-tab active" id="ast-psc" onclick="switchAlmSec('psc')">
-          🏠 Almacenes PSC <span class="alm-sec-count">11</span>
+          <i data-lucide="warehouse"></i> Almacenes PSC <span class="alm-sec-count">11</span>
         </div>
         <div class="alm-sec-tab" id="ast-ext" onclick="switchAlmSec('ext')">
-          🏭 Almacenes EXTERNOS <span class="alm-sec-count">28</span>
+          <i data-lucide="building-2"></i> Almacenes EXTERNOS <span class="alm-sec-count">28</span>
         </div>
       </div>
 
@@ -731,28 +730,28 @@
       <div class="kpi-row">
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--blue)"></div>
-          <div class="kpi-icon" style="background:var(--blue-light)">📱</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="cpu"></i></div>
           <div class="kpi-label">Total dispositivos</div>
           <div class="kpi-value" style="color:var(--blue)">52</div>
           <div class="kpi-sub">13 categorías · toda la terminal</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--green)"></div>
-          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="check-circle"></i></div>
           <div class="kpi-label">Online</div>
           <div class="kpi-value" style="color:var(--green)">68</div>
           <div class="kpi-sub">81.9% del parque activo</div>
         </div>
         <div class="kpi kpi-warn">
           <div class="kpi-stripe" style="background:var(--amber)"></div>
-          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Con avisos</div>
           <div class="kpi-value" style="color:var(--amber)">14</div>
           <div class="kpi-sub" style="color:var(--amber-text)">12 avisos · 2 alertas activas</div>
         </div>
         <div class="kpi">
           <div class="kpi-stripe" style="background:var(--red)"></div>
-          <div class="kpi-icon" style="background:var(--red-light)">🔴</div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="wifi-off"></i></div>
           <div class="kpi-label">Sin conexión</div>
           <div class="kpi-value" style="color:var(--red)">1</div>
           <div class="kpi-sub" style="color:var(--red-text)">BP4 — sin datos 41 días</div>
@@ -761,26 +760,26 @@
 
       <!-- Toolbar -->
       <div class="dev-toolbar">
-        <input type="text" class="dev-search" placeholder="🔍  Buscar por ID, categoría, ubicación…" oninput="devSearch(this.value)">
+        <input type="text" class="dev-search" placeholder="Buscar por ID, categoría, ubicación…" oninput="devSearch(this.value)">
         <span class="dev-count" id="devCount">52 de 52</span>
       </div>
 
       <!-- Chips -->
       <div class="dev-chips">
         <div class="dev-chip active" data-cat="Todos" onclick="devSetCat('Todos')">Todos · 52</div>
-        <div class="dev-chip" data-cat="Camión" onclick="devSetCat('Camión')">🚛 Camión · 10</div>
-        <div class="dev-chip" data-cat="Monitor de puerta" onclick="devSetCat('Monitor de puerta')">🚪 Monitor de puerta · 9</div>
-        <div class="dev-chip" data-cat="Calidad del aire" onclick="devSetCat('Calidad del aire')">🌬 Calidad del aire · 8</div>
-        <div class="dev-chip" data-cat="Nodo IoT" onclick="devSetCat('Nodo IoT')">📡 Nodo IoT · 6</div>
-        <div class="dev-chip" data-cat="Báscula" onclick="devSetCat('Báscula')">⚖ Báscula · 4</div>
-        <div class="dev-chip" data-cat="Temperatura" onclick="devSetCat('Temperatura')">🌡 Temperatura · 4</div>
-        <div class="dev-chip" data-cat="Temperatura y humedad" onclick="devSetCat('Temperatura y humedad')">🌡 Temp. y humedad · 3</div>
-        <div class="dev-chip" data-cat="Barrera de acceso" onclick="devSetCat('Barrera de acceso')">🚧 Barrera de acceso · 3</div>
-        <div class="dev-chip" data-cat="Actuador de luz" onclick="devSetCat('Actuador de luz')">💡 Actuador de luz · 1</div>
-        <div class="dev-chip" data-cat="Limnímetro" onclick="devSetCat('Limnímetro')">💧 Limnímetro · 1</div>
-        <div class="dev-chip" data-cat="Estación met." onclick="devSetCat('Estación met.')">🌤 Estación met. · 1</div>
-        <div class="dev-chip" data-cat="Actuador de puerta" onclick="devSetCat('Actuador de puerta')">🚪 Actuador de puerta · 1</div>
-        <div class="dev-chip" data-cat="Actuador de exutorios" onclick="devSetCat('Actuador de exutorios')">△ Actuador de exutorios · 1</div>
+        <div class="dev-chip" data-cat="Camión" onclick="devSetCat('Camión')"><i data-lucide="truck"></i> Camión · 10</div>
+        <div class="dev-chip" data-cat="Monitor de puerta" onclick="devSetCat('Monitor de puerta')"><i data-lucide="door-open"></i> Monitor de puerta · 9</div>
+        <div class="dev-chip" data-cat="Calidad del aire" onclick="devSetCat('Calidad del aire')"><i data-lucide="wind"></i> Calidad del aire · 8</div>
+        <div class="dev-chip" data-cat="Nodo IoT" onclick="devSetCat('Nodo IoT')"><i data-lucide="radio-tower"></i> Nodo IoT · 6</div>
+        <div class="dev-chip" data-cat="Báscula" onclick="devSetCat('Báscula')"><i data-lucide="scale"></i> Báscula · 4</div>
+        <div class="dev-chip" data-cat="Temperatura" onclick="devSetCat('Temperatura')"><i data-lucide="thermometer"></i> Temperatura · 4</div>
+        <div class="dev-chip" data-cat="Temperatura y humedad" onclick="devSetCat('Temperatura y humedad')"><i data-lucide="thermometer"></i> Temp. y humedad · 3</div>
+        <div class="dev-chip" data-cat="Barrera de acceso" onclick="devSetCat('Barrera de acceso')"><i data-lucide="ban"></i> Barrera de acceso · 3</div>
+        <div class="dev-chip" data-cat="Actuador de luz" onclick="devSetCat('Actuador de luz')"><i data-lucide="lightbulb"></i> Actuador de luz · 1</div>
+        <div class="dev-chip" data-cat="Limnímetro" onclick="devSetCat('Limnímetro')"><i data-lucide="droplets"></i> Limnímetro · 1</div>
+        <div class="dev-chip" data-cat="Estación met." onclick="devSetCat('Estación met.')"><i data-lucide="cloud-sun"></i> Estación met. · 1</div>
+        <div class="dev-chip" data-cat="Actuador de puerta" onclick="devSetCat('Actuador de puerta')"><i data-lucide="door-open"></i> Actuador de puerta · 1</div>
+        <div class="dev-chip" data-cat="Actuador de exutorios" onclick="devSetCat('Actuador de exutorios')"><i data-lucide="triangle"></i> Actuador de exutorios · 1</div>
       </div>
 
       <div id="devListView">
@@ -818,29 +817,37 @@
       <!-- KPIs -->
       <div class="kpi-row">
         <div class="kpi">
-          <div class="kpi-value" id="maqKpiTotal">31</div>
+          <div class="kpi-stripe" style="background:var(--blue)"></div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="hard-hat"></i></div>
           <div class="kpi-label">Total maquinaria</div>
+          <div class="kpi-value" id="maqKpiTotal" style="color:var(--blue)">31</div>
         </div>
         <div class="kpi">
-          <div class="kpi-value" style="color:var(--green)" id="maqKpiEnUso">0</div>
+          <div class="kpi-stripe" style="background:var(--green)"></div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="activity"></i></div>
           <div class="kpi-label">En uso ahora</div>
+          <div class="kpi-value" style="color:var(--green)" id="maqKpiEnUso">0</div>
         </div>
         <div class="kpi">
-          <div class="kpi-value" style="color:var(--red)" id="maqKpiFuera">0</div>
+          <div class="kpi-stripe" style="background:var(--red)"></div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="alert-octagon"></i></div>
           <div class="kpi-label">Fuera de servicio</div>
+          <div class="kpi-value" style="color:var(--red)" id="maqKpiFuera">0</div>
         </div>
         <div class="kpi">
-          <div class="kpi-value" id="maqKpiFuel">—</div>
+          <div class="kpi-stripe" style="background:var(--amber)"></div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="fuel"></i></div>
           <div class="kpi-label">Combustible medio</div>
+          <div class="kpi-value" id="maqKpiFuel">—</div>
         </div>
       </div>
 
       <!-- Chips de categoría -->
       <div class="dev-chips">
         <div class="maq-chip active" data-cat="Todas"        onclick="maqSetCat('Todas')">Todas · 31</div>
-        <div class="maq-chip"        data-cat="Pala grande"  onclick="maqSetCat('Pala grande')">🚜 Pala grande · 19</div>
-        <div class="maq-chip"        data-cat="Pala mediana" onclick="maqSetCat('Pala mediana')">🚜 Pala mediana · 11</div>
-        <div class="maq-chip"        data-cat="Grúa"         onclick="maqSetCat('Grúa')">🏗 Grúa · 1</div>
+        <div class="maq-chip"        data-cat="Pala grande"  onclick="maqSetCat('Pala grande')"><i data-lucide="shovel" style="width:11px;height:11px;stroke-width:1.75;vertical-align:-1px;margin-right:3px"></i>Pala grande · 19</div>
+        <div class="maq-chip"        data-cat="Pala mediana" onclick="maqSetCat('Pala mediana')"><i data-lucide="shovel" style="width:11px;height:11px;stroke-width:1.75;vertical-align:-1px;margin-right:3px"></i>Pala mediana · 11</div>
+        <div class="maq-chip"        data-cat="Grúa"         onclick="maqSetCat('Grúa')"><i data-lucide="hard-hat" style="width:11px;height:11px;stroke-width:1.75;vertical-align:-1px;margin-right:3px"></i>Grúa · 1</div>
       </div>
 
       <div id="maqListView">
@@ -880,7 +887,7 @@
         <!-- Filter chips row -->
         <div style="background:var(--surface);border-bottom:1px solid var(--border);padding:8px 18px;display:flex;align-items:center;gap:10px;flex-shrink:0;flex-wrap:wrap;">
           <div class="map-search-wrap">
-            <span class="map-search-ico">🔍</span>
+            <span class="map-search-ico"><i data-lucide="search"></i></span>
             <input class="map-search-input" id="mapSearch" placeholder="Buscar dispositivo…" oninput="mapApplyFilters()">
           </div>
           <div class="map-chips" id="mapChips">
@@ -980,25 +987,25 @@
     <div class="page" id="page-alarmas">
       <div class="kpi-row">
         <div class="kpi kpi-red-bg">
-          <div class="kpi-icon" style="background:var(--red-light)">🚨</div>
+          <div class="kpi-icon" style="background:var(--red-light)"><i data-lucide="alert-octagon"></i></div>
           <div class="kpi-label">Críticas</div>
           <div class="kpi-value">3</div>
           <div class="kpi-sub" style="color:#991B1B">2 sin reconocer</div>
         </div>
         <div class="kpi kpi-amber-bg">
-          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Altas</div>
           <div class="kpi-value">5</div>
           <div class="kpi-sub" style="color:#92400E">2 sin reconocer</div>
         </div>
         <div class="kpi kpi-blue-bg">
-          <div class="kpi-icon" style="background:var(--blue-light)">🔔</div>
+          <div class="kpi-icon" style="background:var(--blue-light)"><i data-lucide="bell"></i></div>
           <div class="kpi-label">Medias</div>
           <div class="kpi-value">5</div>
           <div class="kpi-sub">Todas reconocidas</div>
         </div>
         <div class="kpi kpi-green-bg">
-          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="check-circle"></i></div>
           <div class="kpi-label">Resueltas hoy</div>
           <div class="kpi-value">5</div>
           <div class="kpi-sub">+2 respecto a ayer</div>
@@ -1021,9 +1028,9 @@
         </div>
         <div style="padding:8px 14px 0;display:flex;gap:6px;flex-wrap:wrap;border-bottom:1px solid var(--border)">
           <button class="maq-chip active" onclick="alarmasFiltrar('todas')" data-af="todas">Todas · 13</button>
-          <button class="maq-chip" onclick="alarmasFiltrar('critica')" data-af="critica">🔴 Críticas · 3</button>
-          <button class="maq-chip" onclick="alarmasFiltrar('alta')" data-af="alta">🟡 Altas · 5</button>
-          <button class="maq-chip" onclick="alarmasFiltrar('media')" data-af="media">🔵 Medias · 5</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('critica')" data-af="critica">Críticas · 3</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('alta')" data-af="alta">Altas · 5</button>
+          <button class="maq-chip" onclick="alarmasFiltrar('media')" data-af="media">Medias · 5</button>
           <button class="maq-chip" onclick="alarmasFiltrar('noack')" data-af="noack">Sin reconocer · 4</button>
         </div>
         <div id="alarmasActiveList"></div>
@@ -1048,13 +1055,13 @@
     <div class="page" id="page-danos">
       <div class="kpi-row">
         <div class="kpi kpi-green-bg">
-          <div class="kpi-icon" style="background:var(--green-light)">✅</div>
+          <div class="kpi-icon" style="background:var(--green-light)"><i data-lucide="check-circle"></i></div>
           <div class="kpi-label">Sin incidencias</div>
           <div class="kpi-value">3</div>
           <div class="kpi-sub">Esta semana</div>
         </div>
         <div class="kpi kpi-amber-bg">
-          <div class="kpi-icon" style="background:var(--amber-light)">⚠️</div>
+          <div class="kpi-icon" style="background:var(--amber-light)"><i data-lucide="alert-triangle"></i></div>
           <div class="kpi-label">Daño leve</div>
           <div class="kpi-value">3</div>
           <div class="kpi-sub">Sin impacto operativo</div>
@@ -1344,7 +1351,7 @@
   <div class="p-btn-row"><button class="p-btn p-btn-red">Reconectar</button></div>
 </template>
 <template id="tpl-rgo1">
-  <div class="p-big-status on">💧 <span>Riego activo</span><span class="p-aside">Zona Norte</span></div>
+  <div class="p-big-status on"><i data-lucide="droplets"></i> <span>Riego activo</span><span class="p-aside">Zona Norte</span></div>
   <div class="p-metric-grid">
     <div class="p-metric-tile"><div class="p-metric-label">Caudal</div><div class="p-metric-val">12.3<span class="p-metric-unit"> l/min</span></div></div>
     <div class="p-metric-tile"><div class="p-metric-label">Presión</div><div class="p-metric-val">2.4<span class="p-metric-unit"> bar</span></div></div>
@@ -1355,7 +1362,7 @@
   <div class="p-btn-row"><button class="p-btn p-btn-red p-btn-lg">Parar riego</button><button class="p-btn p-btn-blue">Programar</button></div>
 </template>
 <template id="tpl-cctv1">
-  <div class="p-big-status on">📹 <span>Cámara activa</span><span class="p-aside">1080p</span></div>
+  <div class="p-big-status on"><i data-lucide="video"></i> <span>Cámara activa</span><span class="p-aside">1080p</span></div>
   <div class="p-row"><span class="p-label">Resolución</span><span class="p-val">1920×1080</span></div>
   <div class="p-row"><span class="p-label">FPS</span><span class="p-val">25 fps</span></div>
   <div class="p-row"><span class="p-label">Almacenamiento</span><span class="p-val">78% usado</span></div>
@@ -1397,5 +1404,7 @@
 
 <script src="js/api.js"></script>
 <script src="js/app.js"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>lucide.createIcons();</script>
 </body>
 </html>
