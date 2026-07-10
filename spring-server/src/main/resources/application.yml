@@ -1,0 +1,55 @@
+server:
+  port: ${PORT:4000}
+
+spring:
+  application:
+    name: smartport-api
+
+  # No usamos el UserDetailsService por defecto (auth es 100% JWT); evita el
+  # "Using generated security password" y el inMemoryUserDetailsManager inútil.
+  autoconfigure:
+    exclude: org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration
+
+  datasource:
+    # Por defecto (dev local): PostgreSQL nativo en :5433, BD smartport, esquema propio "spring"
+    # (el esquema public lo usa el backend Node/Prisma). Sobreescribir con DATABASE_URL en Docker/producción.
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/smartport?currentSchema=spring}
+    username: ${DATABASE_USERNAME:smartport}
+    password: ${DATABASE_PASSWORD:smartport123}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      # El esquema lo gestiona Flyway al 100%; Hibernate no toca ni valida DDL.
+      # 'none' evita fricciones con los enums nativos de PostgreSQL y columnas array (TEXT[]).
+      ddl-auto: none
+    properties:
+      hibernate:
+        format_sql: true
+    show-sql: false
+
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+    schemas: ${FLYWAY_SCHEMA:spring}
+    default-schema: ${FLYWAY_SCHEMA:spring}
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    operationsSorter: method
+
+smartport:
+  jwt:
+    # En produccion sobreescribir SIEMPRE via variable de entorno JWT_SECRET
+    secret: ${JWT_SECRET:dev_secret_change_me_dev_secret_change_me_32b}
+    expiration-ms: ${JWT_EXPIRATION_MS:28800000} # 8h, igual que el backend Node (JWT_EXPIRES=8h)
+  cors:
+    allowed-origins: ${CORS_ORIGIN:http://localhost:5173}
+
+logging:
+  level:
+    es.psc.smartport: INFO
