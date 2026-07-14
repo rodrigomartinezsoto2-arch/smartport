@@ -223,4 +223,30 @@ class EstanciaServiceImplTest {
         .isInstanceOf(ApiException.class);
     verify(estancias, never()).deleteById(anyLong());
   }
+
+  @Test
+  @DisplayName("listar(false) usa activas; listar(true) todas")
+  void listar_segunTodas() {
+    Estancia e = new Estancia();
+    e.setId(1L);
+    e.setMatricula("1234ABC");
+    when(estancias.findBySalidaEnIsNullOrderByEntradaEnDesc()).thenReturn(List.of(e));
+    when(estancias.findAllByOrderByEntradaEnDesc()).thenReturn(List.of(e, e));
+    when(alarmas.findByEstanciaIdAndResueltaFalse(any())).thenReturn(List.of());
+
+    assertThat(service().listar(false)).hasSize(1);
+    assertThat(service().listar(true)).hasSize(2);
+  }
+
+  @Test
+  @DisplayName("obtener estancia existente → la mapea con sus alarmas activas")
+  void obtenerExistente_mapea() {
+    Estancia e = new Estancia();
+    e.setId(1L);
+    e.setMatricula("1234ABC");
+    when(estancias.findById(1L)).thenReturn(Optional.of(e));
+    when(alarmas.findByEstanciaIdAndResueltaFalse(1L)).thenReturn(List.of());
+
+    assertThat(service().obtener(1L).matricula()).isEqualTo("1234ABC");
+  }
 }
