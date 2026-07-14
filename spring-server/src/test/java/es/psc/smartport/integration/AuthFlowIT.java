@@ -42,6 +42,19 @@ class AuthFlowIT extends IntegrationTestSupport {
   }
 
   @Test
+  @DisplayName("crear buque con IMO duplicado → 409 (restricción de integridad traducida)")
+  void buqueImoDuplicado_409() {
+    String token = login("admin@psc.es", "admin123");
+    String imo = "DUP" + System.currentTimeMillis() % 1000000;
+    String body = "{\"nombre\":\"Buque Dup\",\"imo\":\"" + imo + "\"}";
+
+    assertThat(post("/api/buques", body, token).getStatusCode()).isEqualTo(HttpStatus.CREATED);
+    ResponseEntity<String> segundo = post("/api/buques", body, token);
+    assertThat(segundo.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
+    assertThat(json(segundo.getBody()).get("error").asText()).isNotBlank();
+  }
+
+  @Test
   @DisplayName("login con contraseña incorrecta → 401 con mensaje genérico")
   void loginIncorrecto_401() {
     ResponseEntity<String> resp = post("/api/auth/login",

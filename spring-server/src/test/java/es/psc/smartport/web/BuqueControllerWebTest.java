@@ -96,6 +96,18 @@ class BuqueControllerWebTest extends AbstractWebMvcTest {
 
   @Test
   @WithMockUser(roles = "SUPERVISOR")
+  @DisplayName("POST /api/buques con IMO duplicado (DataIntegrityViolation) → 409 {\"error\"}")
+  void crear_imoDuplicado_409() throws Exception {
+    when(buques.crear(any(BuqueRequest.class)))
+        .thenThrow(new org.springframework.dao.DataIntegrityViolationException("uq imo"));
+
+    mockMvc.perform(post("/api/buques").contentType("application/json").content(buqueJson()))
+        .andExpect(status().isConflict())
+        .andExpect(jsonPath("$.error").exists());
+  }
+
+  @Test
+  @WithMockUser(roles = "SUPERVISOR")
   @DisplayName("POST /api/buques con nombre en blanco → 400 con mensaje de validación")
   void crear_bodyInvalido_400() throws Exception {
     mockMvc.perform(post("/api/buques").contentType("application/json").content("{\"imo\":\"1\"}"))

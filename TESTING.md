@@ -132,14 +132,14 @@ de negocio (`service` + `scheduler`).
 por encima del objetivo del 80 %. Los controllers y DTOs, que solo delegan/mapean, se
 cubren de forma indirecta por las fases 3 y 4 y no son el foco.
 
-## Hallazgos (comportamiento a mejorar, no corregido en los tests)
+## Hallazgos
 
-- **Violación de unicidad de IMO al crear un buque → HTTP 500, no 409.**
+- **Violación de unicidad de IMO al crear un buque → antes daba HTTP 500. [CORREGIDO]**
   `BuqueServiceImpl.crear` no comprueba el IMO antes de insertar, así que la
-  restricción de BD lanza `DataIntegrityViolationException`, que el
-  `GlobalExceptionHandler` no traduce y acaba en 500 genérico (lo mismo aplica a
-  duplicados de stock `(almacen,material)` / `(campa,material)`). El email y el
-  nombre de material **sí** dan 409 porque el servicio los comprueba antes.
-  Los tests documentan el comportamiento real (a nivel de repositorio la excepción
-  es `DataIntegrityViolationException`). **Fix propuesto (aparte):** añadir
-  `@ExceptionHandler(DataIntegrityViolationException.class)` que devuelva 409.
+  restricción de BD lanzaba `DataIntegrityViolationException`, que el
+  `GlobalExceptionHandler` no traducía y acababa en 500 genérico (lo mismo con
+  duplicados de stock `(almacen,material)` / `(campa,material)`). **Fix aplicado:**
+  se añadió `@ExceptionHandler(DataIntegrityViolationException.class)` que devuelve
+  **409 Conflict** con cuerpo `{"error": ...}`. Verificado en `BuqueControllerWebTest`
+  (mapeo del handler) y en `AuthFlowIT` (IMO duplicado real vía HTTP → 409). El email
+  y el nombre de material ya daban 409 porque el servicio los comprueba antes.

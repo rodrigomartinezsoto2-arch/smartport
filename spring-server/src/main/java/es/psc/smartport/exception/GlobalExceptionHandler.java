@@ -1,5 +1,6 @@
 package es.psc.smartport.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.AccessDeniedException;
@@ -35,6 +36,16 @@ public class GlobalExceptionHandler {
         .map(FieldError::getDefaultMessage)
         .orElse("Datos no válidos");
     return body(HttpStatus.BAD_REQUEST, msg);
+  }
+
+  /**
+   * Violación de una restricción de integridad de la BD (p. ej. IMO de buque o
+   * stock (almacen,material) duplicados) que el servicio no comprobó antes de
+   * insertar. Se traduce a 409 Conflict en vez del 500 genérico.
+   */
+  @ExceptionHandler(DataIntegrityViolationException.class)
+  public ResponseEntity<Map<String, String>> handleDataIntegrity(DataIntegrityViolationException ex) {
+    return body(HttpStatus.CONFLICT, "El registro ya existe o viola una restricción de integridad");
   }
 
   /** @PreAuthorize denegado dentro de un método ya autenticado. */
