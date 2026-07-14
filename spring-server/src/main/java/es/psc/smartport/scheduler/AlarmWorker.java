@@ -16,6 +16,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.util.HashSet;
@@ -41,13 +42,16 @@ public class AlarmWorker {
   private final AlarmaRepository alarmas;
   private final AlmacenStockRepository almacenStocks;
   private final CampaStockRepository campaStocks;
+  private final Clock clock;
 
   public AlarmWorker(EstanciaRepository estancias, AlarmaRepository alarmas,
-                     AlmacenStockRepository almacenStocks, CampaStockRepository campaStocks) {
+                     AlmacenStockRepository almacenStocks, CampaStockRepository campaStocks,
+                     Clock clock) {
     this.estancias = estancias;
     this.alarmas = alarmas;
     this.almacenStocks = almacenStocks;
     this.campaStocks = campaStocks;
+    this.clock = clock;
   }
 
   @Scheduled(fixedRate = 60_000)
@@ -66,7 +70,7 @@ public class AlarmWorker {
   private void checkTruckAlarms() {
     for (Estancia est : estancias.findBySalidaEnIsNullOrderByEntradaEnDesc()) {
       if (est.getEntradaEn() == null) continue;
-      long minutos = Duration.between(est.getEntradaEn(), OffsetDateTime.now()).toMinutes();
+      long minutos = Duration.between(est.getEntradaEn(), OffsetDateTime.now(clock)).toMinutes();
       String clave = "TRK-" + est.getId();
 
       if (minutos < ALERT_MIN) {
