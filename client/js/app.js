@@ -52,6 +52,18 @@ const trucks = [
 
 function fmt(m){ return m<60?m+' min':Math.floor(m/60)+'h '+String(m%60).padStart(2,'0')+'m'; }
 
+// Camiones que ya salieron del terminal (historial de la sesión) + vista activa.
+let trucksHistory = [];
+let estView = 'activos';
+
+// Formatea un número como "13.460 kg"; interpreta un peso (string o número) a número.
+function fmtKg(n){ return n==null?'—':Math.round(n).toLocaleString('es-ES')+' kg'; }
+function _pesoNum(v){
+  if (v==null) return null;
+  const n = parseFloat(String(v).replace(/[^\d.,]/g,'').replace(/\./g,'').replace(',','.'));
+  return isNaN(n) ? null : n;
+}
+
 function _truckColor(t) {
   if (t.pesoSalida) return { c:'#6B7280', bg:'#F3F4F6', bc:'#D1D5DB', tx:'#374151' };
   if (t.minutos < TRUCK_WARN_MIN)  return { c:'#16A34A', bg:'#DCFCE7', bc:'#86EFAC', tx:'#14532D' };
@@ -83,9 +95,8 @@ function renderEst(data) {
       <td><div class="progress-wrap"><span class="badge" style="background:${sc.bg};color:${sc.tx};border:1px solid ${sc.bc}">${fmt(t.minutos)}</span><div class="progress-bg"><div class="progress-fill" style="width:${Math.min(100,t.minutos/150*100)}%;background:${sc.c}"></div></div></div></td>
       <td class="td-mono">${t.almacen}</td>
       <td style="font-family:var(--mono);font-size:12px;font-weight:500">${t.peso}</td>
-      <td><span class="badge" style="background:${sc.bg};color:${sc.tx};border:1px solid ${sc.bc}">${t.estado}</span></td>
     </tr>
-    <tr id="est-dd-${i}"><td colspan="9" style="padding:0">
+    <tr id="est-dd-${i}"><td colspan="8" style="padding:0">
       <div class="detail-drawer" id="est-drawer-${i}">
         <div><div class="dd-label">Matrícula</div><div class="dd-val" style="color:${sc.c}">${t.mat}</div></div>
         <div class="dd-sep"></div>
@@ -93,9 +104,16 @@ function renderEst(data) {
         <div><div class="dd-label">Tipo vehículo</div><div class="dd-val">${t.tipo.charAt(0).toUpperCase()+t.tipo.slice(1)}</div></div>
         <div><div class="dd-label">Almacén</div><div class="dd-val">${t.almacen}</div></div>
         <div><div class="dd-label">Peso entrada</div><div class="dd-val">${t.peso}</div></div>
-        <div><div class="dd-label">Pesada salida</div><div class="dd-val">${t.pesoSalida || '<span style="color:var(--red);font-weight:600">Sin registrar</span>'}</div></div>
-        <div><div class="dd-label">Estado</div><div class="dd-val" style="color:${sc.c}">${t.estado}</div></div>
         ${note ? `<div class="dd-sep"></div><div style="grid-column:1/-1"><div class="dd-label">Aviso</div><div class="dd-val" style="color:${sc.c};font-weight:600">${note}</div></div>` : ''}
+        <div class="dd-sep"></div>
+        <div style="grid-column:1/-1;display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin-top:4px" onclick="event.stopPropagation()">
+          <div>
+            <div class="dd-label">Peso salida (kg)</div>
+            <input id="estOut-${t.mat}" class="search" style="width:150px;box-sizing:border-box" placeholder="Ej: 6000" inputmode="numeric">
+          </div>
+          <button class="btn-primary" style="height:36px" onclick="event.stopPropagation();estRegisterExit('${t.mat}')">Registrar salida →</button>
+          <span style="font-size:11px;color:var(--text3)">El camión pasará al historial de completados y se registrará la salida en el sistema.</span>
+        </div>
       </div>
     </td></tr>`;
   }).join('');
@@ -111,6 +129,8 @@ function filterEst() {
   renderEst(trucks.filter(t=>t.mat.toLowerCase().includes(q)||t.art.toLowerCase().includes(q)||t.cliente.toLowerCase().includes(q)));
 }
 renderEst(trucks);
+renderHist(trucksHistory);
+estUpdateCounts();
 
 // ── SIMULACIÓN EN VIVO — 1 min demo cada 3 s reales ──
 let _simInterval = null;
@@ -118,6 +138,9 @@ let _simInterval = null;
 function estStartClock() {
   if (_simInterval) return;
   _simInterval = setInterval(() => {
+    // Pausa la simulación mientras hay un detalle abierto (p. ej. registrando la
+    // salida): así el re-render no cierra el desplegable ni borra lo que escribes.
+    if (document.querySelector('.detail-drawer.open')) return;
     trucks.forEach(t => { if (!t.pesoSalida && t._live) t.minutos++; });
     renderEst(trucks);
     computeTruckAlerts();
@@ -137,49 +160,128 @@ async function estRegisterTruck() {
   const mat  = (document.getElementById('estRegMat').value  || '').trim().toUpperCase();
   const art  = (document.getElementById('estRegArt').value  || '').trim();
   const tipo = document.getElementById('estRegTipo').value;
+  const pesoNum = _pesoNum(document.getElementById('estRegPeso').value);
   if (!mat || !art) { alert('Matrícula y artículo son obligatorios'); return; }
 
   const now  = new Date(DEMO_NOW);
   const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
   const almacen = tipo === 'cisterna' ? 'CISTERNA_3' : 'ALMACEN_X';
 
-  // Guardar en backend si está disponible
-  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
-    try {
-      await apiCreateEstancia({
-        matricula: mat,
-        articulo:  art,
-        cliente:   'Demo',
-        tipo,
-        acceso:    `ACCESS_1_1 · ${hhmm}`,
-        almacen,
-      });
-    } catch (e) {
-      console.warn('[Estancias] No se pudo guardar en backend:', e.message);
-    }
-  }
-
-  // Actualizar vista local (modo demo / offline)
-  trucks.unshift({
+  const nuevo = {
     mat, art,
     cliente: 'Demo',
     acceso:  `ACCESS_1_1 · ${hhmm}`,
     bascula: '—',
     minutos: 0,
     almacen,
-    peso:    '—',
+    peso:    pesoNum != null ? fmtKg(pesoNum) : '—',
+    pesoEntradaNum: pesoNum,
     estado:  'Entrando',
     tipo,
     pesoSalida: null,
     _live: true,
-  });
+  };
 
+  // Guardar en backend si está disponible (y capturar el id para poder cerrar la estancia luego).
+  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
+    try {
+      const creada = await apiCreateEstancia({
+        matricula: mat,
+        material:  art,
+        cliente:   'Demo',
+        tipo,
+        acceso:    `ACCESS_1_1 · ${hhmm}`,
+        almacen,
+        pesoEntrada: pesoNum,
+      });
+      if (creada && creada.id != null) nuevo._dbId = creada.id;
+    } catch (e) {
+      console.warn('[Estancias] No se pudo guardar en backend:', e.message);
+    }
+  }
+
+  trucks.unshift(nuevo);
   renderEst(trucks);
   computeTruckAlerts();
+  estUpdateCounts();
   estToggleForm();
   estStartClock();
   document.getElementById('estRegMat').value = '';
   document.getElementById('estRegArt').value = '';
+  document.getElementById('estRegPeso').value = '';
+}
+
+// Registrar la salida de un camión: lo mueve al historial y persiste el cierre en Spring.
+async function estRegisterExit(mat) {
+  const t = trucks.find(x => x.mat === mat);
+  if (!t) return;
+  const inp = document.getElementById('estOut-' + mat);
+  const salidaNum = _pesoNum(inp ? inp.value : null);
+  if (salidaNum == null || salidaNum <= 0) { alert('Introduce un peso de salida válido'); return; }
+
+  const entradaNum = t.pesoEntradaNum != null ? t.pesoEntradaNum : _pesoNum(t.peso);
+  const netoNum = entradaNum != null ? Math.abs(entradaNum - salidaNum) : null;
+
+  const now  = new Date(DEMO_NOW);
+  const hhmm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+
+  // Persistir el cierre en Spring: registra la salida, resuelve la alarma y actualiza stock si procede.
+  if (typeof _apiOnline !== 'undefined' && _apiOnline && t._dbId != null) {
+    try {
+      await apiUpdateEstancia(t._dbId, { estado: 'FINALIZADO', pesoSalida: salidaNum, salidaEn: 'now' });
+    } catch (e) {
+      console.warn('[Estancias] No se pudo registrar la salida en backend:', e.message);
+    }
+  }
+
+  // Mover del listado de activos al historial.
+  const idx = trucks.indexOf(t);
+  if (idx >= 0) trucks.splice(idx, 1);
+  trucksHistory.unshift({
+    mat: t.mat, art: t.art, cliente: t.cliente, almacen: t.almacen,
+    peso: t.peso, pesoSalida: fmtKg(salidaNum), netoNum, _salidaHora: hhmm,
+  });
+
+  renderEst(trucks);
+  renderHist(trucksHistory);
+  computeTruckAlerts();
+  estUpdateCounts();
+}
+
+function renderHist(data) {
+  const body = document.getElementById('estHistBody');
+  if (!body) return;
+  if (!data.length) {
+    body.innerHTML = '<tr><td colspan="8" style="text-align:center;color:var(--text3);padding:24px">Sin camiones completados todavía</td></tr>';
+    return;
+  }
+  body.innerHTML = data.map(t => `<tr>
+    <td><span class="matri">${t.mat}</span></td>
+    <td style="color:var(--text2)">${t.art}</td>
+    <td><span class="chip">${t.cliente}</span></td>
+    <td class="td-mono">${t.almacen}</td>
+    <td class="td-mono">${t.peso || '—'}</td>
+    <td class="td-mono">${t.pesoSalida || '—'}</td>
+    <td class="td-mono" style="font-weight:600">${t.netoNum != null ? fmtKg(t.netoNum) : '—'}</td>
+    <td class="td-mono">${t._salidaHora || '—'}</td>
+  </tr>`).join('');
+}
+
+function estSwitchView(v) {
+  estView = v;
+  const wa = document.getElementById('estWrapActivos'), wh = document.getElementById('estWrapHist');
+  const ba = document.getElementById('estViewActivos'), bh = document.getElementById('estViewHist');
+  if (wa) wa.style.display = v === 'activos' ? '' : 'none';
+  if (wh) wh.style.display = v === 'hist' ? '' : 'none';
+  if (ba) ba.className = v === 'activos' ? 'btn-primary' : 'btn-ghost';
+  if (bh) bh.className = v === 'hist' ? 'btn-primary' : 'btn-ghost';
+  if (v === 'hist') renderHist(trucksHistory);
+}
+
+function estUpdateCounts() {
+  const a = document.getElementById('estCountActivos'), h = document.getElementById('estCountHist');
+  if (a) a.textContent = '(' + trucks.length + ')';
+  if (h) h.textContent = '(' + trucksHistory.length + ')';
 }
 
 // ── TRUCK ALERT ENGINE ──

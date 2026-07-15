@@ -177,7 +177,7 @@
           <span style="background:var(--blue-light);color:var(--blue-text);padding:2px 8px;border-radius:6px;font-size:10px">DEMO</span>
           Registrar entrada de camión — el reloj avanza 1 min cada 3 seg
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 140px;gap:10px;align-items:end">
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr 130px 140px;gap:10px;align-items:end">
           <div>
             <div style="font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:4px">Matrícula *</div>
             <input id="estRegMat" class="search" style="width:100%;box-sizing:border-box" placeholder="Ej: 1234ABC">
@@ -193,13 +193,32 @@
               <option value="cisterna">Cisterna</option>
             </select>
           </div>
+          <div>
+            <div style="font-size:10px;font-weight:600;color:var(--text3);text-transform:uppercase;margin-bottom:4px">Peso entrada (kg)</div>
+            <input id="estRegPeso" class="search" style="width:100%;box-sizing:border-box" placeholder="Ej: 30000" inputmode="numeric">
+          </div>
           <button class="btn-primary" onclick="estRegisterTruck()" style="height:36px">Registrar →</button>
         </div>
       </div>
-      <div class="table-wrap">
+      <!-- Conmutador En terminal / Historial -->
+      <div style="display:flex;gap:8px;margin-bottom:12px">
+        <button id="estViewActivos" class="btn-primary" onclick="estSwitchView('activos')">En terminal <span id="estCountActivos"></span></button>
+        <button id="estViewHist" class="btn-ghost" onclick="estSwitchView('hist')">Historial <span id="estCountHist"></span></button>
+      </div>
+
+      <!-- Camiones actualmente en terminal -->
+      <div class="table-wrap" id="estWrapActivos">
         <table>
-          <thead><tr><th>Matrícula</th><th>Artículo</th><th>Cliente</th><th>Acceso</th><th>Báscula</th><th>Tiempo</th><th>Almacén</th><th>Peso</th><th>Estado</th></tr></thead>
+          <thead><tr><th>Matrícula</th><th>Artículo</th><th>Cliente</th><th>Acceso</th><th>Báscula</th><th>Tiempo</th><th>Almacén</th><th>Peso entrada</th></tr></thead>
           <tbody id="estBody"></tbody>
+        </table>
+      </div>
+
+      <!-- Historial de camiones que ya salieron -->
+      <div class="table-wrap" id="estWrapHist" style="display:none">
+        <table>
+          <thead><tr><th>Matrícula</th><th>Artículo</th><th>Cliente</th><th>Almacén</th><th>Peso entrada</th><th>Peso salida</th><th>Neto manipulado</th><th>Salida</th></tr></thead>
+          <tbody id="estHistBody"></tbody>
         </table>
       </div>
     </div>
