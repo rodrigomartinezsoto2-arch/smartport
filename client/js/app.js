@@ -3240,10 +3240,15 @@ async function buildRendimientoLive() {
       const efficiency = tpj_expect > 0 ? Math.round(tpj_actual / tpj_expect * 100) : 0;
       const fill = efficiency >= 110 ? '#16A34A' : efficiency >= 90 ? '#2563EB'
                  : efficiency >= 70 ? '#D97706' : '#DC2626';
+      const est = resumen[0] || {};
       rows.push({
         nombre: b.n, totalTons: sumObj, doneTons: sumReal, jornadasDone: n,
         tpj_actual, tpj_expect, tph, numManos, palas, gruas,
         tph_per_mano: numManos > 0 ? Math.round(tph / numManos) : 0, efficiency, fill,
+        // Estimador de jornadas (Bloque B): viene en el resumen de la API.
+        jornadasEstimadas: est.jornadasEstimadas ?? null,
+        objetivoSugerido: est.objetivoSugeridoPorJornada ?? null,
+        base: est.base ?? null,
       });
     });
     REND_DB = rows;
@@ -3309,6 +3314,14 @@ function initRendimientoChart() {
               const d = data[ctx.dataIndex];
               if (ctx.datasetIndex === 0) return ` ${ctx.raw.toLocaleString('es-ES')} T/jornada (${d.efficiency}% eficiencia)`;
               return ` ${ctx.raw.toLocaleString('es-ES')} T/jornada esperado`;
+            },
+            // Estimador de jornadas (Bloque B): media histórica de rendimiento.
+            afterBody: items => {
+              const d = data[items[0].dataIndex];
+              if (!d || d.jornadasEstimadas == null) return '';
+              const base = d.base === 'GLOBAL' ? ' (global)' : '';
+              const obj = d.objetivoSugerido ? ` · objetivo sugerido ${Math.round(d.objetivoSugerido).toLocaleString('es-ES')} T/j` : '';
+              return `Jornadas estimadas: ~${d.jornadasEstimadas}${base}${obj}`;
             }
           }
         }
@@ -3427,7 +3440,7 @@ function renderRendimientoTable() {
     const manosStr = [d.palas?`${d.palas}P`:null, d.gruas?`${d.gruas}G`:null].filter(Boolean).join('+');
     return `<tr>
       <td style="font-weight:700;font-size:11.5px;color:var(--text)">#${i+1}</td>
-      <td style="font-weight:700;font-family:var(--mono);font-size:12px">${d.nombre}</td>
+      <td style="font-weight:700;font-family:var(--mono);font-size:12px">${d.nombre}${d.jornadasEstimadas ? ` <span style="color:var(--text3);font-weight:400;font-size:10.5px" title="Jornadas estimadas por rendimiento histórico${d.objetivoSugerido?` · objetivo sugerido ${Math.round(d.objetivoSugerido).toLocaleString('es-ES')} T/j`:''}">· ~${d.jornadasEstimadas}j est.</span>` : ''}</td>
       <td style="font-family:var(--mono);font-size:12px">${d.tpj_actual.toLocaleString('es-ES')}</td>
       <td style="font-family:var(--mono);font-size:12px;color:var(--text3)">${d.tpj_expect.toLocaleString('es-ES')}</td>
       <td style="font-family:var(--mono);font-size:12px">${d.tph}</td>

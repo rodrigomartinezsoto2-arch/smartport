@@ -20,8 +20,10 @@ import es.psc.smartport.repository.BuqueRepository;
 import es.psc.smartport.repository.DescargaJornadaRepository;
 import es.psc.smartport.repository.InspeccionRepository;
 import es.psc.smartport.repository.ManoJornadaRepository;
+import es.psc.smartport.dto.EstimacionDto;
 import es.psc.smartport.repository.MaquinariaRepository;
 import es.psc.smartport.service.BuqueService;
+import es.psc.smartport.service.EstimacionService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -39,15 +41,17 @@ public class BuqueServiceImpl implements BuqueService {
   private final DescargaJornadaRepository descargas;
   private final MaquinariaRepository maquinaria;
   private final InspeccionRepository inspecciones;
+  private final EstimacionService estimacion;
 
   public BuqueServiceImpl(BuqueRepository buques, ManoJornadaRepository manos,
                           DescargaJornadaRepository descargas, MaquinariaRepository maquinaria,
-                          InspeccionRepository inspecciones) {
+                          InspeccionRepository inspecciones, EstimacionService estimacion) {
     this.buques = buques;
     this.manos = manos;
     this.descargas = descargas;
     this.maquinaria = maquinaria;
     this.inspecciones = inspecciones;
+    this.estimacion = estimacion;
   }
 
   @Override
@@ -126,8 +130,9 @@ public class BuqueServiceImpl implements BuqueService {
       if (d.getObjetivoTon() != null) acc[0] += d.getObjetivoTon();
       if (d.getRealTon() != null) acc[1] += d.getRealTon();
     }
+    EstimacionDto est = estimacion.estimar(buqueId);
     return porJornada.entrySet().stream()
-        .map(e -> new ResumenJornadaDto(e.getKey(), e.getValue()[0], e.getValue()[1]))
+        .map(e -> new ResumenJornadaDto(e.getKey(), e.getValue()[0], e.getValue()[1]).conEstimacion(est))
         .toList();
   }
 
