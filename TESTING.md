@@ -143,3 +143,45 @@ cubren de forma indirecta por las fases 3 y 4 y no son el foco.
   **409 Conflict** con cuerpo `{"error": ...}`. Verificado en `BuqueControllerWebTest`
   (mapeo del handler) y en `AuthFlowIT` (IMO duplicado real vía HTTP → 409). El email
   y el nombre de material ya daban 409 porque el servicio los comprueba antes.
+
+## Auditoría de orígenes de datos del dashboard (Bloque A)
+
+El frontend `client/` es un dashboard **"offline-first"**: por diseño arranca con datos
+demo estáticos y solo mezcla datos reales de la API para algunas vistas. Inventario de
+cada dato visible y su origen (API = sale de la BD; DEMO = literal en el frontend;
+CLIENTE = calculado en el navegador a partir de datos de API, aceptable):
+
+| Vista | Dato | Origen |
+|-------|------|--------|
+| Operaciones | Gráfica **T/jornada por buque** | **API** (`/api/buques/{id}/resumen`) — *antes DEMO, cableado en este bloque* |
+| Operaciones | Tarjetas KPI (salidas hoy, viento, temperatura) | DEMO (literales en `index.html`) |
+| Operaciones | Tarjetas de buque (manos, % avance, jornadas rest.) | DEMO (`BUQUES_STATIC`) + API (`BUQUES_MANUAL` de `/api/buques`) |
+| Operaciones | Estado de palas · tiempo real | DEMO (`DEVICES` en `map.js`) |
+| Operaciones | Salidas de material, Muelle, Ocupación | DEMO (`SALIDAS_DS`, `PSC_DS`, `EXT_DS`) |
+| Estancias | KPIs, donuts, alertas, tabla | DEMO (`trucks`) + CLIENTE; las estancias que registras sí persisten en la API |
+| Campas | % ocupación / clasificación | DEMO (`campas[]`) |
+| Alarmas | contadores por severidad y lista | DEMO (`ALARMAS_DATA`) + CLIENTE (derivadas de camiones) |
+| Maquinaria | tabla | **API** (`/api/maquinaria`) |
+| Almacenes | listas | **API** (`/api/almacenes`) ; gráficas de barras: DEMO |
+
+**Hallazgos del Bloque A (todos corregidos):**
+
+1. **La gráfica "T/jornada por buque" estaba 100 % hardcodeada** (`getRendimientoData()`
+   leía `BUQUES_STATIC`) y **nunca llamaba a `/api/buques/{id}/resumen`**, aunque el
+   endpoint existía. Cableada: nueva `buildRendimientoLive()` + `apiGetResumen()`.
+2. **El botón "Refrescar" no tenía handler** (no hacía nada). Ahora llama a
+   `dashboardRefresh()` → `apiLoadAll()`.
+3. **No existía sondeo "En vivo"** de la API (solo el indicador visual). Añadido
+   `startLivePolling()` que recarga cada **30 s** (`LIVE_POLL_MS`).
+4. **`apiLoadAll()` solo se ejecutaba tras un login manual**, no al recargar con la
+   sesión ya iniciada → una recarga mostraba datos demo. Corregido en `apiInit()`.
+
+Verificado en navegador (Claude in Chrome): al insertar una descarga por API y pulsar
+**Refrescar**, la barra del buque se recalcula y reordena en la gráfica sin recargar la
+página. El resto de gráficas (salidas, campas, muelle, almacenes, alarmas, palas,
+estancias) siguen siendo datos demo del dashboard offline-first y se documentan como
+tales; cablearlas todas exigiría rediseñar el demo completo y no formaba parte del núcleo.
+
+> Nota: para que las gráficas de rendimiento muestren datos reales se sembró
+> `descarga_jornada` en la BD de desarrollo (`:5433`) a partir de `mano_jornada` — el
+> dato vive en la BD, no en el frontend.
