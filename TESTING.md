@@ -16,8 +16,13 @@ realista, siguiendo la pirámide de tests:
 | 4 | Integración end-to-end | `@SpringBootTest` + `TestRestTemplate` + PostgreSQL real | 8 | Sí |
 | — | Smoke (arranque de contexto) | `@SpringBootTest` | 1 | Sí |
 
-En total **~136 tests**. Las fases 1–3 y el smoke corren con **surefire** (`mvn test`);
-la fase 4 (tests `*IT`) corre con **failsafe** (`mvn verify`).
+En total **~153 tests** (incluye el estimador de jornadas y los tests de datos vivos).
+Las fases 1–3 y el smoke corren con **surefire** (`mvn test`); la fase 4 (tests `*IT`)
+corre con **failsafe** (`mvn verify`).
+
+El **estimador de jornadas por rendimiento histórico** (ver `ESTIMADOR.md`) se prueba en
+las cuatro capas: unit (`EstimacionServiceImplTest`), repositorio de la query de agregación
+(`EstimacionQueryTest`), web del DTO extendido (`BuqueControllerWebTest`) y e2e (`EstimadorIT`).
 
 ## Cómo ejecutar
 
@@ -125,10 +130,10 @@ de negocio (`service` + `scheduler`).
 | `model` | 100.0% | 50.0% |
 | `scheduler` | **97.6%** | 79.5% |
 | `service` | 100.0% | — |
-| `service.impl` | **83.9%** | 58.9% |
-| **TOTAL** | **84.8%** | 62.7% |
+| `service.impl` | **85.2%** | 62.3% |
+| **TOTAL** | **85.6%** | 64.7% |
 
-**Lógica de negocio (`service` + `service.impl` + `scheduler`): 86.4 % de líneas**,
+**Lógica de negocio (`service` + `service.impl` + `scheduler`): 87.3 % de líneas**,
 por encima del objetivo del 80 %. Los controllers y DTOs, que solo delegan/mapean, se
 cubren de forma indirecta por las fases 3 y 4 y no son el foco.
 

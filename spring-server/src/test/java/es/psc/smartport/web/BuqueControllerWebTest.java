@@ -131,4 +131,39 @@ class BuqueControllerWebTest extends AbstractWebMvcTest {
         .andExpect(status().isOk())
         .andExpect(jsonPath("$.ok").value(true));
   }
+
+  // ── Resumen: DTO extendido con el estimador (Bloque B) ─────
+
+  @Test
+  @WithMockUser(roles = "OPERARIO")
+  @DisplayName("GET /api/buques/{id}/resumen serializa los campos del estimador")
+  void resumen_serializaEstimacion() throws Exception {
+    var fila = new es.psc.smartport.dto.ResumenJornadaDto(1, 1000.0, 900.0)
+        .conEstimacion(new es.psc.smartport.dto.EstimacionDto(2000.0, "MATERIAL", 2, 4000.0));
+    when(buques.resumen(1L)).thenReturn(List.of(fila));
+
+    mockMvc.perform(get("/api/buques/1/resumen"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].objetivoTon").value(1000.0))
+        .andExpect(jsonPath("$[0].ritmoPorMano").value(2000.0))
+        .andExpect(jsonPath("$[0].base").value("MATERIAL"))
+        .andExpect(jsonPath("$[0].jornadasEstimadas").value(2))
+        .andExpect(jsonPath("$[0].objetivoSugeridoPorJornada").value(4000.0));
+  }
+
+  @Test
+  @WithMockUser(roles = "OPERARIO")
+  @DisplayName("GET resumen sin estimación → campos del estimador null, resto intacto")
+  void resumen_sinEstimacion_camposNull() throws Exception {
+    var fila = new es.psc.smartport.dto.ResumenJornadaDto(1, 1000.0, 900.0)
+        .conEstimacion(es.psc.smartport.dto.EstimacionDto.vacia());
+    when(buques.resumen(1L)).thenReturn(List.of(fila));
+
+    mockMvc.perform(get("/api/buques/1/resumen"))
+        .andExpect(status().isOk())
+        .andExpect(jsonPath("$[0].objetivoTon").value(1000.0))
+        .andExpect(jsonPath("$[0].realTon").value(900.0))
+        .andExpect(jsonPath("$[0].jornadasEstimadas").value(org.hamcrest.Matchers.nullValue()))
+        .andExpect(jsonPath("$[0].ritmoPorMano").value(org.hamcrest.Matchers.nullValue()));
+  }
 }

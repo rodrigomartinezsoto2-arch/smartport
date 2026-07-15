@@ -38,9 +38,10 @@ class BuqueServiceImplTest {
   @Mock private DescargaJornadaRepository descargas;
   @Mock private MaquinariaRepository maquinaria;
   @Mock private InspeccionRepository inspecciones;
+  @Mock private es.psc.smartport.service.EstimacionService estimacion;
 
   private BuqueServiceImpl service() {
-    return new BuqueServiceImpl(buques, manos, descargas, maquinaria, inspecciones);
+    return new BuqueServiceImpl(buques, manos, descargas, maquinaria, inspecciones, estimacion);
   }
 
   private DescargaJornada descarga(int jornada, Double objetivo, Double real) {
@@ -57,6 +58,7 @@ class BuqueServiceImplTest {
   @DisplayName("resumen: agrega objetivo vs real por jornada (sumando varias descargas de la misma jornada)")
   void resumen_agregaPorJornada() {
     when(buques.existsById(1L)).thenReturn(true);
+    when(estimacion.estimar(1L)).thenReturn(es.psc.smartport.dto.EstimacionDto.vacia());
     when(descargas.findByBuqueIdOrderByJornadaAsc(1L)).thenReturn(List.of(
         descarga(1, 1000.0, 900.0),
         descarga(1, 500.0, 600.0),   // misma jornada → se suma
