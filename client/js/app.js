@@ -479,6 +479,9 @@ const BUQUES_STATIC = [
 
 let BUQUES_MANUAL = [];
 
+// Rendimiento por buque calculado desde la API (/resumen). null = usar demo estático.
+let REND_DB = null;
+
 const JORNADAS_DEF = [
   { idx:1, label:'1ª Jornada', range:'06:00–12:00', startH:6,  endH:12 },
   { idx:2, label:'2ª Jornada', range:'12:00–18:00', startH:12, endH:18 },
@@ -3191,6 +3194,8 @@ maintRender();
 // ── RENDIMIENTO DE DESCARGA ──────────────────────────────────────────────────
 
 function getRendimientoData() {
+  // Con backend disponible, la gráfica sale de datos reales de la BD (/resumen).
+  if (Array.isArray(REND_DB) && REND_DB.length) return REND_DB.slice();
   return BUQUES_STATIC.map(b => {
     const totalTons   = parseFloat(b.total.replace(/\./g,'').replace(',','.')) || 0;
     const doneTons    = parseFloat(b.tons.replace(/\./g,'').replace(',','.'))  || 0;
@@ -3206,6 +3211,46 @@ function getRendimientoData() {
     return { nombre:b.n, totalTons, doneTons, jornadasDone, tpj_actual, tpj_expect,
              tph, numManos, palas, gruas, tph_per_mano, efficiency, fill:b.fill };
   }).filter(r => r.jornadasDone > 0);
+}
+
+// Construye el rendimiento por buque desde la API (/resumen de cada buque de BD)
+// y redibuja la gráfica + KPIs. Se llama al cargar/refrescar datos.
+async function buildRendimientoLive() {
+  if (typeof _apiOnline === 'undefined' || !_apiOnline) return;
+  if (!Array.isArray(BUQUES_MANUAL) || !BUQUES_MANUAL.length) { REND_DB = null; return; }
+  try {
+    const resumenes = await Promise.all(
+      BUQUES_MANUAL.map(b => apiGetResumen(b._dbId).catch(() => null))
+    );
+    const rows = [];
+    BUQUES_MANUAL.forEach((b, i) => {
+      const resumen = resumenes[i];
+      if (!Array.isArray(resumen)) return;
+      const conReal = resumen.filter(r => (r.realTon || 0) > 0);
+      if (!conReal.length) return;
+      const n = conReal.length;
+      const sumReal = conReal.reduce((s, r) => s + r.realTon, 0);
+      const sumObj  = conReal.reduce((s, r) => s + (r.objetivoTon || 0), 0);
+      const tpj_actual = Math.round(sumReal / n);
+      const tpj_expect = sumObj > 0 ? Math.round(sumObj / n) : tpj_actual;
+      const numManos = (b.manos || []).length;
+      const palas = (b.manos || []).filter(m => m === 'pala').length;
+      const gruas = (b.manos || []).filter(m => m === 'grua').length;
+      const tph = Math.round(tpj_actual / 6);
+      const efficiency = tpj_expect > 0 ? Math.round(tpj_actual / tpj_expect * 100) : 0;
+      const fill = efficiency >= 110 ? '#16A34A' : efficiency >= 90 ? '#2563EB'
+                 : efficiency >= 70 ? '#D97706' : '#DC2626';
+      rows.push({
+        nombre: b.n, totalTons: sumObj, doneTons: sumReal, jornadasDone: n,
+        tpj_actual, tpj_expect, tph, numManos, palas, gruas,
+        tph_per_mano: numManos > 0 ? Math.round(tph / numManos) : 0, efficiency, fill,
+      });
+    });
+    REND_DB = rows;
+    if (typeof initRendimiento === 'function') initRendimiento();
+  } catch (e) {
+    console.warn('[Rendimiento] No se pudo construir desde la API:', e.message);
+  }
 }
 
 let _rendChart = null;

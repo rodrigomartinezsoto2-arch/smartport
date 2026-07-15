@@ -139,6 +139,12 @@ async function apiUpdateEstancia(id, data) {
   return apiPatch(`/estancias/${id}`, data);
 }
 
+// ─── Buques: resumen (objetivo vs real por jornada) ───────────────────────────
+
+async function apiGetResumen(buqueId) {
+  return apiFetch(`/buques/${buqueId}/resumen`);
+}
+
 // ─── Alarmas ──────────────────────────────────────────────────────────────────
 
 async function apiGetAlarmas(incluirResueltas = false) {
@@ -184,6 +190,9 @@ async function apiInit() {
   }
   hideLoginOverlay();
   updateUserBadge(user);
+  // Ya autenticado (token guardado): carga los datos también al recargar la página,
+  // no solo tras un login manual, para que las gráficas salgan de la BD.
+  await apiLoadAll();
   return true;
 }
 
@@ -262,9 +271,30 @@ async function apiLoadAll() {
     if (campas    && typeof renderCampas    === 'function') renderCampas(campas);
 
     if (typeof renderBuques === 'function') renderBuques();
+
+    // Gráfica "T/jornada por buque" con datos reales de /api/buques/{id}/resumen.
+    if (typeof buildRendimientoLive === 'function') await buildRendimientoLive();
+
+    startLivePolling();
   } catch (e) {
     console.warn('[API] apiLoadAll error:', e.message);
   }
+}
+
+// ─── Refresco manual (botón) y sondeo "En vivo" ───────────────────────────────
+
+let _livePoll = null;
+const LIVE_POLL_MS = 30000; // el sondeo "En vivo" recarga los datos cada 30 s
+
+/** Handler del botón Refrescar: recarga todos los datos de la API. */
+function dashboardRefresh() {
+  if (_apiOnline) apiLoadAll();
+}
+
+/** Arranca (una sola vez) el sondeo periódico que mantiene las gráficas al día. */
+function startLivePolling() {
+  if (_livePoll || !_apiOnline) return;
+  _livePoll = setInterval(() => { if (_apiOnline) apiLoadAll(); }, LIVE_POLL_MS);
 }
 
 // ─── Init on DOMContentLoaded ─────────────────────────────────────────────────
