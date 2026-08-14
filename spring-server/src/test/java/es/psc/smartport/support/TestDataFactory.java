@@ -55,10 +55,7 @@ public final class TestDataFactory {
     Buque b = new Buque();
     b.setNombre(nombre);
     b.setImo(imo);
-    b.setBandera("España");
-    b.setEslora(180.0);
-    b.setManga(28.0);
-    b.setCalado(10.5);
+    b.setTotalTon(20000.0);
     b.setTipoCarga("Cereal");
     b.setEstado(EstadoBuque.OPERATIVO);
     b.setJornadasDiarias(4);

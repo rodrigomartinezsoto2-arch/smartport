@@ -35,6 +35,14 @@ spring:
     schemas: ${FLYWAY_SCHEMA:spring}
     default-schema: ${FLYWAY_SCHEMA:spring}
 
+  web:
+    resources:
+      # El backend sirve tambien el frontend estatico de client/, asi la app entera
+      # vive en un unico origen (http://localhost:4000) y CORS deja de aplicar.
+      # La ruta es relativa al directorio de trabajo de 'mvn spring-boot:run' (spring-server/).
+      # classpath:/static/ se mantiene para el jar empaquetado.
+      static-locations: ${STATIC_LOCATIONS:file:../client/,classpath:/static/}
+
 springdoc:
   api-docs:
     path: /v3/api-docs

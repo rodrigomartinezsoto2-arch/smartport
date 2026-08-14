@@ -4,8 +4,10 @@ import es.psc.smartport.controller.BuqueController;
 import es.psc.smartport.dto.BuqueRequest;
 import es.psc.smartport.dto.BuqueResponse;
 import es.psc.smartport.exception.ApiException;
+import es.psc.smartport.dto.SeguimientoBuqueDto;
 import es.psc.smartport.model.EstadoBuque;
 import es.psc.smartport.service.BuqueService;
+import es.psc.smartport.service.JornadaService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
@@ -29,10 +31,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class BuqueControllerWebTest extends AbstractWebMvcTest {
 
   @MockBean private BuqueService buques;
+  @MockBean private JornadaService jornadas;
 
   private BuqueResponse buque() {
-    return new BuqueResponse(1L, "Cabo Peñas", "9345678", "España",
-        180.0, 28.0, 10.5, "Cereal", EstadoBuque.OPERATIVO, 4,
+    return new BuqueResponse(1L, "Cabo Peñas", "9345678", "Cereal", 25000.0,
+        EstadoBuque.OPERATIVO, 4,
         null, null, "Muelle Sur", null, List.of());
   }
 
@@ -132,38 +135,40 @@ class BuqueControllerWebTest extends AbstractWebMvcTest {
         .andExpect(jsonPath("$.ok").value(true));
   }
 
-  // ── Resumen: DTO extendido con el estimador (Bloque B) ─────
+  // ── Seguimiento ────────────────────────────────────────────
+  //
+  // El endpoint /resumen y su estimador lineal se retiraron: el único modelo de
+  // rendimiento es ahora el decreciente de ObjetivoJornadaService, y el seguimiento
+  // del buque sale por /seguimiento, que es lo que se contrasta aquí.
 
-  @Test
-  @WithMockUser(roles = "OPERARIO")
-  @DisplayName("GET /api/buques/{id}/resumen serializa los campos del estimador")
-  void resumen_serializaEstimacion() throws Exception {
-    var fila = new es.psc.smartport.dto.ResumenJornadaDto(1, 1000.0, 900.0)
-        .conEstimacion(new es.psc.smartport.dto.EstimacionDto(2000.0, "MATERIAL", 2, 4000.0));
-    when(buques.resumen(1L)).thenReturn(List.of(fila));
-
-    mockMvc.perform(get("/api/buques/1/resumen"))
-        .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].objetivoTon").value(1000.0))
-        .andExpect(jsonPath("$[0].ritmoPorMano").value(2000.0))
-        .andExpect(jsonPath("$[0].base").value("MATERIAL"))
-        .andExpect(jsonPath("$[0].jornadasEstimadas").value(2))
-        .andExpect(jsonPath("$[0].objetivoSugeridoPorJornada").value(4000.0));
+  private SeguimientoBuqueDto seguimiento() {
+    return new SeguimientoBuqueDto(
+        1L, "Cabo Peñas", "Cereal", 25000.0, 4, null,
+        5000.0, 20000.0, 20.0, false,
+        4L, 1250.0, 16,
+        null, null, 2, "RETRASADO", null, null,
+        null, List.of());
   }
 
   @Test
   @WithMockUser(roles = "OPERARIO")
-  @DisplayName("GET resumen sin estimación → campos del estimador null, resto intacto")
-  void resumen_sinEstimacion_camposNull() throws Exception {
-    var fila = new es.psc.smartport.dto.ResumenJornadaDto(1, 1000.0, 900.0)
-        .conEstimacion(es.psc.smartport.dto.EstimacionDto.vacia());
-    when(buques.resumen(1L)).thenReturn(List.of(fila));
+  @DisplayName("GET /api/buques/{id}/seguimiento autenticado → 200 + avance y ritmo")
+  void seguimiento_autenticado_200() throws Exception {
+    when(jornadas.seguimiento(1L)).thenReturn(seguimiento());
 
-    mockMvc.perform(get("/api/buques/1/resumen"))
+    mockMvc.perform(get("/api/buques/1/seguimiento"))
         .andExpect(status().isOk())
-        .andExpect(jsonPath("$[0].objetivoTon").value(1000.0))
-        .andExpect(jsonPath("$[0].realTon").value(900.0))
-        .andExpect(jsonPath("$[0].jornadasEstimadas").value(org.hamcrest.Matchers.nullValue()))
-        .andExpect(jsonPath("$[0].ritmoPorMano").value(org.hamcrest.Matchers.nullValue()));
+        .andExpect(jsonPath("$.descargadoT").value(5000.0))
+        .andExpect(jsonPath("$.ritmoRealT").value(1250.0))
+        .andExpect(jsonPath("$.jornadasRestantes").value(16))
+        .andExpect(jsonPath("$.nivelDesviacion").value("RETRASADO"));
+  }
+
+  @Test
+  @DisplayName("GET /api/buques/{id}/seguimiento sin token → 401 con cuerpo {\"error\":...}")
+  void seguimiento_sinToken_401() throws Exception {
+    mockMvc.perform(get("/api/buques/1/seguimiento"))
+        .andExpect(status().isUnauthorized())
+        .andExpect(jsonPath("$.error").exists());
   }
 }

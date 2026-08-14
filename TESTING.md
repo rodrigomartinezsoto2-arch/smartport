@@ -10,19 +10,22 @@ realista, siguiendo la pirámide de tests:
 
 | Fase | Tipo | Herramientas | Nº aprox. | BD |
 |------|------|--------------|-----------|-----|
-| 1 | Unitarios de servicio | JUnit 5 + Mockito + AssertJ | 84 | No (mocks) |
-| 2 | Repositorio / mapeos | `@DataJpaTest` + PostgreSQL real | 17 | Sí |
-| 3 | Capa web y seguridad | `@WebMvcTest` + MockMvc + spring-security-test | 28 | No (servicios mock) |
-| 4 | Integración end-to-end | `@SpringBootTest` + `TestRestTemplate` + PostgreSQL real | 8 | Sí |
+| 1 | Unitarios de servicio | JUnit 5 + Mockito + AssertJ | 108 | No (mocks) |
+| 2 | Repositorio / mapeos | `@DataJpaTest` + PostgreSQL real | 23 | Sí |
+| 3 | Capa web y seguridad | `@WebMvcTest` + MockMvc + spring-security-test | 31 | No (servicios mock) |
+| 4 | Integración end-to-end | `@SpringBootTest` + `TestRestTemplate` + PostgreSQL real | 11 | Sí |
 | — | Smoke (arranque de contexto) | `@SpringBootTest` | 1 | Sí |
 
-En total **~153 tests** (incluye el estimador de jornadas y los tests de datos vivos).
-Las fases 1–3 y el smoke corren con **surefire** (`mvn test`); la fase 4 (tests `*IT`)
-corre con **failsafe** (`mvn verify`).
+En total **174 tests** (163 en surefire + 11 en failsafe), incluidos los del objetivo de
+jornada y los de datos vivos. Las fases 1–3 y el smoke corren con **surefire** (`mvn test`);
+la fase 4 (tests `*IT`) corre con **failsafe** (`mvn verify`).
 
-El **estimador de jornadas por rendimiento histórico** (ver `ESTIMADOR.md`) se prueba en
-las cuatro capas: unit (`EstimacionServiceImplTest`), repositorio de la query de agregación
-(`EstimacionQueryTest`), web del DTO extendido (`BuqueControllerWebTest`) y e2e (`EstimadorIT`).
+El **objetivo de jornada y la proyección de fin** (ver `ESTIMADOR.md`) se prueban en varias
+capas: unit del modelo de rendimiento decreciente (`ObjetivoJornadaServiceImplTest`), del
+aprendizaje desde el histórico (`AprendizajeHistoricoTest`), del recálculo al cambiar la
+plantilla (`RecalculoManosTest`) y del calendario (`CalendarioJornadasTest`); repositorio de
+la query de agregación (`RitmoPorMaterialQueryTest`) y de las manos fijadas
+(`ManosFijadasTest`); y web del endpoint `/seguimiento` (`BuqueControllerWebTest`).
 
 ## Cómo ejecutar
 
@@ -84,7 +87,7 @@ Lógica de negocio pura con repositorios mockeados. Lo más crítico:
 - **Autenticación**: login con **mensaje genérico** (no filtra si el email existe),
   usuario inactivo, alta y roles; **`JwtService`** (roundtrip de claims, expirado,
   manipulado, otro secreto).
-- **Buques** (resumen agregado por jornada, upsert de manos), **inspecciones**
+- **Buques** (seguimiento por jornadas, objetivo por rendimiento, upsert de manos), **inspecciones**
   (zonas anidadas, resolución), **materiales** (found-or-created), y el resto de
   servicios CRUD (alarmas, almacenes, campas, maquinaria, intervenciones).
 
@@ -158,7 +161,7 @@ CLIENTE = calculado en el navegador a partir de datos de API, aceptable):
 
 | Vista | Dato | Origen |
 |-------|------|--------|
-| Operaciones | Gráfica **T/jornada por buque** | **API** (`/api/buques/{id}/resumen`) — *antes DEMO, cableado en este bloque* |
+| Operaciones | Gráfica **T/jornada por buque** | **API** (`/api/buques/{id}/seguimiento`) — *antes DEMO, cableado en este bloque* |
 | Operaciones | Tarjetas KPI (salidas hoy, viento, temperatura) | DEMO (literales en `index.html`) |
 | Operaciones | Tarjetas de buque (manos, % avance, jornadas rest.) | DEMO (`BUQUES_STATIC`) + API (`BUQUES_MANUAL` de `/api/buques`) |
 | Operaciones | Estado de palas · tiempo real | DEMO (`DEVICES` en `map.js`) |
@@ -173,7 +176,9 @@ CLIENTE = calculado en el navegador a partir de datos de API, aceptable):
 
 1. **La gráfica "T/jornada por buque" estaba 100 % hardcodeada** (`getRendimientoData()`
    leía `BUQUES_STATIC`) y **nunca llamaba a `/api/buques/{id}/resumen`**, aunque el
-   endpoint existía. Cableada: nueva `buildRendimientoLive()` + `apiGetResumen()`.
+   endpoint existía. Cableada: nueva `buildRendimientoLive()` + `apiGetResumen()`. (Aquel
+   endpoint se retiró después junto con el estimador lineal; `buildRendimientoLive()` sigue,
+   ahora sobre `/seguimiento`.)
 2. **El botón "Refrescar" no tenía handler** (no hacía nada). Ahora llama a
    `dashboardRefresh()` → `apiLoadAll()`.
 3. **No existía sondeo "En vivo"** de la API (solo el indicador visual). Añadido
@@ -187,6 +192,7 @@ página. El resto de gráficas (salidas, campas, muelle, almacenes, alarmas, pal
 estancias) siguen siendo datos demo del dashboard offline-first y se documentan como
 tales; cablearlas todas exigiría rediseñar el demo completo y no formaba parte del núcleo.
 
-> Nota: para que las gráficas de rendimiento muestren datos reales se sembró
-> `descarga_jornada` en la BD de desarrollo (`:5433`) a partir de `mano_jornada` — el
-> dato vive en la BD, no en el frontend.
+> Nota: para que las gráficas de rendimiento muestren datos reales se sembró la tabla de
+> jornadas en la BD de desarrollo (`:5433`) a partir de `mano_jornada` — el dato vive en la
+> BD, no en el frontend. Aquella tabla era `descarga_jornada`; `V5__jornadas_y_rendimiento.sql`
+> migró sus filas a `jornada` y la borró.

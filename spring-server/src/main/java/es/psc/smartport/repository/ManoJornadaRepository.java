@@ -6,11 +6,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface ManoJornadaRepository extends JpaRepository<ManoJornada, Long> {
 
   Optional<ManoJornada> findByBuqueIdAndJornadaAndTipo(Long buqueId, Integer jornada, TipoMano tipo);
+
+  /** Plantilla completa de manos del buque: con cuántas palas y grúas se planifica cada franja. */
+  List<ManoJornada> findByBuqueIdOrderByJornadaAsc(Long buqueId);
 
   /** Total de manos (palas + grúas) asignadas al buque en su última jornada. 0 si no hay. */
   @Query("""

@@ -8,6 +8,7 @@ import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import java.util.Map;
 
@@ -52,6 +53,19 @@ public class GlobalExceptionHandler {
   @ExceptionHandler(AccessDeniedException.class)
   public ResponseEntity<Map<String, String>> handleAccessDenied(AccessDeniedException ex) {
     return body(HttpStatus.FORBIDDEN, "Sin permisos suficientes");
+  }
+
+  /**
+   * Ruta que no existe.
+   *
+   * <p>Como el backend sirve también el frontend estático, una URL sin controlador acaba
+   * en el manejador de recursos, que lanza {@link NoResourceFoundException}. Sin este
+   * caso caía en la red de seguridad de abajo y la API respondía
+   * <em>500 "No static resource api/..."</em> a lo que simplemente no existe.
+   */
+  @ExceptionHandler(NoResourceFoundException.class)
+  public ResponseEntity<Map<String, String>> handleNoResource(NoResourceFoundException ex) {
+    return body(HttpStatus.NOT_FOUND, "Recurso no encontrado");
   }
 
   /** Red de seguridad para cualquier otra excepción no controlada. */

@@ -66,9 +66,41 @@ async function apiUpdateBuque(id, data) {
   return apiPut(`/buques/${id}`, data);
 }
 
+// Solo ADMIN (@PreAuthorize en BuqueController); con SUPERVISOR devuelve 403.
+async function apiDeleteBuque(id) {
+  return apiDelete(`/buques/${id}`);
+}
+
 async function apiUpdateManos(buqueId, jornada, palas, gruas) {
   if (!_apiOnline) return null;
   try { return await apiPut(`/buques/${buqueId}/manos/${jornada}`, { palas, gruas }); } catch { return null; }
+}
+
+// ─── Seguimiento por jornada ─────────────────────────────────────────────────
+
+// Estado completo de la descarga: avance por jornadas CERRADAS, ritmo real, jornada
+// activa con el desglose de su objetivo, y las dos fechas de fin con su desviación.
+// No hay medición en vivo: durante el turno el backend solo puede dar objetivo.
+async function apiGetSeguimiento(buqueId) {
+  if (!_apiOnline) return null;
+  try { return await apiGet(`/buques/${buqueId}/seguimiento`); } catch { return null; }
+}
+
+async function apiGetJornadas(buqueId) {
+  if (!_apiOnline) return null;
+  try { return await apiGet(`/buques/${buqueId}/jornadas`); } catch { return null; }
+}
+
+// Cierra la jornada con las toneladas contadas a mano. Sin `franja` cierra la que esté
+// en curso. Es la ÚNICA entrada de datos reales del módulo.
+async function apiCerrarJornada(buqueId, realT, extra = {}) {
+  return apiPost(`/buques/${buqueId}/jornadas/cierre`, { realT, ...extra });
+}
+
+// Declara las manos de UNA jornada concreta (no de la plantilla del buque). La marca
+// como fijada: a partir de ahí, cambiar el plan por franja ya no la sobrescribe.
+async function apiFijarManosJornada(buqueId, franja, palas, gruas, fecha = null) {
+  return apiPut(`/buques/${buqueId}/jornadas/manos`, { franja, palas, gruas, fecha });
 }
 
 // ─── Maquinaria ───────────────────────────────────────────────────────────────
@@ -76,6 +108,15 @@ async function apiUpdateManos(buqueId, jornada, palas, gruas) {
 async function apiGetMaquinaria() {
   if (!_apiOnline) return null;
   try { return await apiGet('/maquinaria'); } catch { return null; }
+}
+
+// Puente entre el catálogo estático de la UI (ids tipo 'PG-25') y la BD:
+// `maquinaria.codigo` es único, así que sirve de clave para resolver el id real.
+// Sin esto no se pueden crear intervenciones, que exigen `maquinariaId`.
+let MAQ_DB_INDEX = {};
+
+function maqDbId(codigo) {
+  return MAQ_DB_INDEX[codigo] ?? null;
 }
 
 // ─── Intervenciones ──────────────────────────────────────────────────────────
@@ -110,6 +151,10 @@ async function apiGetInspecciones(buqueId) {
 
 // ─── Almacenes & Campas ──────────────────────────────────────────────────────
 
+// Últimos almacenes/campas servidos por la API, para los selectores del alta de stock.
+let ALMACENES_DB = [];
+let CAMPAS_DB    = [];
+
 async function apiGetAlmacenes() {
   if (!_apiOnline) return null;
   try { return await apiGet('/almacenes'); } catch { return null; }
@@ -118,6 +163,47 @@ async function apiGetAlmacenes() {
 async function apiGetCampas() {
   if (!_apiOnline) return null;
   try { return await apiGet('/campas'); } catch { return null; }
+}
+
+// Alta/actualización de una línea de stock. El material se manda por nombre
+// (`material`), que el backend busca o crea en el catálogo de materiales.
+async function apiSaveAlmacenStock(almacenId, data) {
+  return apiPost(`/almacenes/${almacenId}/stock`, data);
+}
+
+async function apiSaveCampaStock(campaId, data) {
+  return apiPost(`/campas/${campaId}/stock`, data);
+}
+
+// ─── Materiales ───────────────────────────────────────────────────────────────
+
+// Catálogo de materiales, cacheado: alimenta los datalist de los formularios de stock.
+let MATERIALES_DB = [];
+
+async function apiGetMateriales() {
+  if (!_apiOnline) return [];
+  try {
+    MATERIALES_DB = await apiGet('/materiales');
+    return MATERIALES_DB;
+  } catch {
+    return [];
+  }
+}
+
+// ─── Operaciones (agregados del dashboard) ───────────────────────────────────
+
+// Salidas de material por camión, por franja. Suben en cuanto se registra la salida
+// de un camión que pesa más al salir que al entrar.
+async function apiGetSalidas(fecha = null) {
+  if (!_apiOnline) return null;
+  try { return await apiGet('/operaciones/salidas' + (fecha ? `?fecha=${fecha}` : '')); }
+  catch { return null; }
+}
+
+// Material que queda en muelle = descargado por los buques − retirado por los camiones.
+async function apiGetMuelle() {
+  if (!_apiOnline) return null;
+  try { return await apiGet('/operaciones/muelle'); } catch { return null; }
 }
 
 // ─── Estancias ────────────────────────────────────────────────────────────────
@@ -137,12 +223,6 @@ async function apiPatch(path, data) {
 
 async function apiUpdateEstancia(id, data) {
   return apiPatch(`/estancias/${id}`, data);
-}
-
-// ─── Buques: resumen (objetivo vs real por jornada) ───────────────────────────
-
-async function apiGetResumen(buqueId) {
-  return apiFetch(`/buques/${buqueId}/resumen`);
 }
 
 // ─── Alarmas ──────────────────────────────────────────────────────────────────
@@ -248,15 +328,29 @@ async function apiLoadAll() {
       apiGetBuques(), apiGetMaquinaria(), apiGetAlmacenes(), apiGetCampas()
     ]);
 
+    // Índice codigo → id: lo consumen los formularios que necesitan `maquinariaId`.
+    if (maquinaria) {
+      MAQ_DB_INDEX = {};
+      maquinaria.forEach(m => { if (m.codigo) MAQ_DB_INDEX[m.codigo] = m.id; });
+    }
+
+    // Cacheados para poder rellenar los selectores del formulario de stock.
+    if (almacenes) ALMACENES_DB = almacenes;
+    if (campas)    CAMPAS_DB    = campas;
+
     if (buques) {
+      // Deduplicación contra el demo estático: solo puede decidir cuando AMBOS lados
+      // tienen IMO. Hoy ningún objeto de BUQUES_STATIC lo lleva (son buques de demo
+      // sin IMO real), así que no descarta nada — pero sin el guardián la comparación
+      // era `undefined === b.imo`, siempre falsa, y parecía funcionar sin hacerlo.
       BUQUES_MANUAL = buques
-        .filter(b => !BUQUES_STATIC.some(s => s.imo === b.imo))
+        .filter(b => !(b.imo && BUQUES_STATIC.some(s => s.imo && s.imo === b.imo)))
         .map(b => ({
           id: `db-${b.id}`,
           _dbId: b.id,
-          n: b.nombre, imo: b.imo, flag: b.bandera,
-          len: b.eslora, beam: b.manga, draft: b.calado,
-          cargo: b.tipoCarga, status: b.estado?.toLowerCase() || 'operativo',
+          n: b.nombre, imo: b.imo,
+          cargo: b.tipoCarga, totalTon: b.totalTon,
+          status: b.estado?.toLowerCase() || 'operativo',
           jornadasDiarias: b.jornadasDiarias, berth: b.muelle,
           manos: (b.manos || []).reduce((acc, m) => {
             const count = m.cantidad;
@@ -270,10 +364,20 @@ async function apiLoadAll() {
     if (almacenes && typeof renderAlmacenes === 'function') renderAlmacenes(almacenes);
     if (campas    && typeof renderCampas    === 'function') renderCampas(campas);
 
-    if (typeof renderBuques === 'function') renderBuques();
+    // Catálogo de materiales + selectores del formulario de stock.
+    await apiGetMateriales();
+    if (typeof stockBuildSelects === 'function') stockBuildSelects();
 
-    // Gráfica "T/jornada por buque" con datos reales de /api/buques/{id}/resumen.
+    // Selector de buque del formulario de daños (una inspección exige buqueId).
+    if (typeof danosBuildBuqueSelect === 'function') danosBuildBuqueSelect();
+
+    if (typeof renderAllBuques === 'function') renderAllBuques();
+
+    // Gráfica de jornadas y fin previsto, desde /api/buques/{id}/seguimiento.
     if (typeof buildRendimientoLive === 'function') await buildRendimientoLive();
+
+    // Salidas de báscula y material en muelle, desde /api/operaciones.
+    if (typeof refrescarOperaciones === 'function') await refrescarOperaciones();
 
     startLivePolling();
   } catch (e) {

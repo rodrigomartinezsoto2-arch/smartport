@@ -126,8 +126,8 @@ PostgreSQL. La fuente de verdad del esquema es el script Flyway `V1__init.sql`.
 |---|---|---|---|
 | 1 | `usuario` | Usuario del sistema. | `email` único; `rol`; `password_hash` (BCrypt). |
 | 2 | `buque` | Buque atracado. | `imo` único; `estado`. |
-| 3 | `descarga_jornada` | Avance de descarga por jornada (alimenta el gráfico del dashboard). | FK `buque` (CASCADE); único (buque, fecha, jornada). |
-| 4 | `mano_jornada` | Palas/grúas asignadas por jornada. | FK `buque` (CASCADE); único (buque, jornada, tipo). |
+| 3 | `jornada` | Jornada de descarga: manos, objetivo y toneladas reales escritas al cerrar. Sustituye a `descarga_jornada` desde `V5`. | FK `buque` (CASCADE), FK `usuario` cerrada_por (SET NULL); único (buque, numero) y (buque, fecha, franja_horaria); `estado`, `franja_horaria`. |
+| 4 | `mano_jornada` | Plantilla de palas/grúas por franja de un buque. | FK `buque` (CASCADE); único (buque, jornada, tipo). |
 | 5 | `material` | Catálogo único de materiales. | `nombre` único; `stock_minimo`. |
 | 6 | `almacen` | Almacén cubierto. | — |
 | 7 | `almacen_stock` | Existencias de un material en un almacén. | FK `almacen` (CASCADE), FK `material`; único (almacen, material). |
@@ -140,6 +140,7 @@ PostgreSQL. La fuente de verdad del esquema es el script Flyway `V1__init.sql`.
 | 14 | `inspeccion_zona` | Zona/daño de una inspección. | FK `inspeccion` (CASCADE), FK `maquinaria` (SET NULL); `partes text[]`, `severidad`, `estado`. |
 | 15 | `resolucion` | Resolución de un daño (1:1 con zona). | FK `zona` único (CASCADE), FK `usuario` (SET NULL). |
 | 16 | `alarma` | Alarma del sistema. | `clave` única (deduplicación); FK `estancia`/`maquinaria` (SET NULL). |
+| 17 | `rendimiento_material` | Rendimiento típico de una jornada por material: base del objetivo y manos con que se midió. Añadida en `V5`. | `material` único; `fuente` HISTORICO/MANUAL; `t_jornada_base > 0`. |
 
 ### 4.3 Diagrama de relaciones (resumen)
 
@@ -149,14 +150,15 @@ usuario ──< inspeccion ──< inspeccion_zona ──1:1── resolucion
                      │              └──> maquinaria (opcional)
                      └──> buque
 buque ──< mano_jornada
-buque ──< descarga_jornada
+buque ──< jornada >── usuario (cerrada_por, opcional)
+rendimiento_material  (por nombre de material, sin FK)
 material ──< almacen_stock >── almacen
 material ──< campa_stock   >── campa
 material ──< estancia ──< alarma >── maquinaria
 ```
 
 Las claves foráneas usan `ON DELETE CASCADE` cuando el hijo no tiene sentido sin el padre
-(p. ej. `descarga_jornada` de un buque, `inspeccion_zona` de una inspección) y `ON DELETE SET
+(p. ej. la `jornada` de un buque, `inspeccion_zona` de una inspección) y `ON DELETE SET
 NULL` cuando la relación es opcional (p. ej. la maquinaria asignada a un buque).
 
 ---
@@ -235,8 +237,13 @@ configurable por variable de entorno) para los métodos y cabeceras necesarios.
 | PUT | `/{id}` | SUPERVISOR/ADMIN |
 | DELETE | `/{id}` | ADMIN |
 | PUT | `/{id}/manos/{jornada}` | Autenticado |
-| GET | `/{id}/resumen` | Autenticado (objetivo vs real por jornada — dashboard) |
-| POST | `/{id}/descargas` | SUPERVISOR/ADMIN |
+| GET | `/{id}/seguimiento` | Autenticado (avance, ritmo, jornada activa y fin previsto/proyectado) |
+| GET | `/{id}/jornadas` | Autenticado (objetivo vs real por jornada — dashboard) |
+| POST | `/{id}/jornadas/cierre` | Autenticado (única entrada de toneladas reales) |
+| PUT | `/{id}/jornadas/manos` | Autenticado (declara las manos de una jornada) |
+
+**Operaciones** (`/api/operaciones`): GET `/salidas` (salidas de báscula por material), GET
+`/muelle` (material sin retirar en muelle). Ambas autenticadas.
 
 **Materiales** (`/api/materiales`): GET (autenticado), POST (SUPERVISOR/ADMIN).
 
@@ -344,8 +351,12 @@ ha desaparecido (el camión salió, o el stock volvió por encima del mínimo).
   su destino (campo de texto `almacen`) coincide con un almacén o campa existente y transporta
   un material, se incrementa el stock correspondiente con la cantidad manipulada (diferencia de
   pesadas). Además, se resuelven automáticamente las alarmas activas de esa estancia.
-- **Resumen del dashboard**: `GET /api/buques/{id}/resumen` agrega `descarga_jornada` por
-  jornada y devuelve toneladas objetivo frente a reales, que alimentan el gráfico de avance.
+- **Seguimiento de la descarga**: `GET /api/buques/{id}/seguimiento` devuelve el avance por
+  jornadas cerradas, el ritmo real, la jornada activa con su objetivo y las dos fechas de fin
+  (prevista y proyectada) con su desviación. El objetivo de cada jornada sale del rendimiento
+  histórico del material escalado por las manos, con rendimiento decreciente (ver
+  `ESTIMADOR.md`). Sustituye al antiguo `GET /api/buques/{id}/resumen`, retirado junto con
+  `descarga_jornada` y su estimador lineal.
 - **Inspecciones con zonas y resolución**: una inspección se crea con sus zonas de daño
   anidadas; cada zona puede resolverse (marcándola `RESUELTO` y registrando una `resolucion`
   1:1 con técnico, fecha y notas).

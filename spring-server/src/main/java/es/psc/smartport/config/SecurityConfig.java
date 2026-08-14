@@ -48,6 +48,12 @@ public class SecurityConfig {
             .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
             .requestMatchers("/api/health", "/api/auth/login").permitAll()
             .requestMatchers("/v3/api-docs/**", "/swagger-ui/**", "/swagger-ui.html").permitAll()
+            // Frontend estatico servido por el propio backend (client/): sin esto
+            // index.html devolveria 401 y la pagina no llegaria ni a cargar. La
+            // autenticacion real sigue exigiendose en /api/**, que es lo que importa.
+            .requestMatchers(HttpMethod.GET,
+                "/", "/index.html", "/favicon.ico",
+                "/css/**", "/js/**", "/*.png", "/*.jpg", "/*.svg", "/*.ico").permitAll()
             .anyRequest().authenticated())
         .exceptionHandling(ex -> ex
             .authenticationEntryPoint((req, res, e) -> writeError(res, HttpServletResponse.SC_UNAUTHORIZED, "Token requerido o inválido"))

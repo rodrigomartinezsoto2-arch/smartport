@@ -11,11 +11,8 @@ public record BuqueResponse(
     Long id,
     String nombre,
     String imo,
-    String bandera,
-    Double eslora,
-    Double manga,
-    Double calado,
     String tipoCarga,
+    Double totalTon,
     EstadoBuque estado,
     Integer jornadasDiarias,
     OffsetDateTime etaInicio,
@@ -26,8 +23,7 @@ public record BuqueResponse(
 ) {
   public static BuqueResponse from(Buque b) {
     return new BuqueResponse(
-        b.getId(), b.getNombre(), b.getImo(), b.getBandera(),
-        b.getEslora(), b.getManga(), b.getCalado(), b.getTipoCarga(),
+        b.getId(), b.getNombre(), b.getImo(), b.getTipoCarga(), b.getTotalTon(),
         b.getEstado(), b.getJornadasDiarias(), b.getEtaInicio(), b.getEtaFin(),
         b.getMuelle(), b.getCreadoEn(),
         b.getManos().stream().map(ManoJornadaDto::from).toList());

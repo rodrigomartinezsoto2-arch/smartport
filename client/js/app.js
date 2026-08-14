@@ -229,6 +229,9 @@ async function estRegisterExit(mat) {
   if (typeof _apiOnline !== 'undefined' && _apiOnline && t._dbId != null) {
     try {
       await apiUpdateEstancia(t._dbId, { estado: 'FINALIZADO', pesoSalida: salidaNum, salidaEn: 'now' });
+      // Este camión acaba de mover material: sube en "Salidas de material" y baja del
+      // muelle. Se repintan las dos gráficas del dashboard sin esperar al sondeo.
+      if (typeof refrescarOperaciones === 'function') await refrescarOperaciones();
     } catch (e) {
       console.warn('[Estancias] No se pudo registrar la salida en backend:', e.message);
     }
@@ -479,7 +482,7 @@ const BUQUES_STATIC = [
 
 let BUQUES_MANUAL = [];
 
-// Rendimiento por buque calculado desde la API (/resumen). null = usar demo estático.
+// Rendimiento por buque calculado desde la API (/seguimiento). null = usar demo estático.
 let REND_DB = null;
 
 const JORNADAS_DEF = [
@@ -489,8 +492,45 @@ const JORNADAS_DEF = [
   { idx:4, label:'4ª Jornada', range:'00:00–06:00', startH:0,  endH:6  },
 ];
 
+// Puente con el enum `franja_horaria` del backend. El orden del enum es el de trabajo
+// dentro del día, así que coincide con el índice de JORNADAS_DEF.
+const FRANJA_A_SLOT = { MANANA:1, TARDE:2, NOCHE:3, MADRUGADA:4 };
+const SLOT_A_FRANJA = ['MANANA', 'TARDE', 'NOCHE', 'MADRUGADA'];
+
+// Colores de la desviación entre fin previsto y proyectado, según el nivel que calcula
+// el backend: adelantado o en plazo, +1 jornada, +2 o más.
+const NIVEL_DESVIACION = {
+  ADELANTADO: { color:'#16A34A', bg:'#DCFCE7', label:'En plazo' },
+  AJUSTADO:   { color:'#B45309', bg:'#FEF3C7', label:'+1 jornada' },
+  RETRASADO:  { color:'#DC2626', bg:'#FEE2E2', label:'Retrasado' },
+};
+
+/** Fecha (YYYY-MM-DD) sin pasar por UTC: toISOString desplazaría el día. */
+function ymdLocal(d) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** Formatea un ISO del backend como "jue 14 may · 18:00". */
+function fmtFinJornada(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (isNaN(d)) return '—';
+  const dia = d.toLocaleDateString('es-ES', { weekday:'short', day:'numeric', month:'short' });
+  const hora = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+  return `${dia} · ${hora}`;
+}
+
+/**
+ * Jornada que corre AHORA, con el reloj real del navegador.
+ *
+ * <p>Antes salía de DEMO_NOW (una fecha fija del demo), así que el turno "en curso"
+ * era siempre el mismo y no coincidía con el que calcula el backend, que sí usa la hora
+ * real. El resto del demo (tiempos de camiones) sigue con DEMO_NOW a propósito: eso son
+ * datos de atrezo, pero la jornada activa tiene que ser la de verdad.
+ */
 function getCurrentJornada() {
-  const h = DEMO_NOW.getHours(), m = DEMO_NOW.getMinutes();
+  const ahora = new Date();
+  const h = ahora.getHours(), m = ahora.getMinutes();
   const totalMin = h * 60 + m;
   const ordered = [
     { idx:1, startMin:6*60,  endMin:12*60 },
@@ -518,7 +558,45 @@ function renderAllBuques() {
   const strip = document.getElementById('buqueStrip');
   if (!strip) return;
 
-  // Merge and sort: priority ships first, then by progress descending
+  // Con backend disponible, las tarjetas muestran los MISMOS buques que la gráfica
+  // T/jornada: los de la base de datos (BUQUES_MANUAL). Nada de demo estático.
+  if (typeof _apiOnline !== 'undefined' && _apiOnline && BUQUES_MANUAL.length) {
+    const items = BUQUES_MANUAL.slice().sort((a, b) => (b.pct || 0) - (a.pct || 0));
+    strip.innerHTML = items.map(b => {
+      const nombre = b.n || b.nombre || '—';
+      const cargo  = b.cargo || b.carga || '—';
+      const berth  = b.berth || b.muelle || '';
+      const manos  = b.manos || [];
+      const mp = manos.filter(m => m === 'pala').length;
+      const mg = manos.filter(m => m === 'grua').length;
+      const manosLine = (mp || mg)
+        ? `<div class="buque-manos">${[mp ? `${mp} pala${mp > 1 ? 's' : ''}` : null, mg ? `${mg} grúa${mg > 1 ? 's' : ''}` : null].filter(Boolean).join(' · ')}</div>`
+        : '';
+      const pct   = b.pct != null ? b.pct : 0;
+      const done  = Math.round(b.doneTons || 0);
+      const total = Math.round(b.totalTons || 0);
+      const clr   = pct >= 85 ? '#16A34A' : pct >= 60 ? '#2563EB' : pct >= 30 ? '#D97706' : '#DC2626';
+      // Pasarse del manifiesto tiene color propio para que no se confunda con "terminado".
+      const barra = b.sobrecumple ? '#7C3AED' : clr;
+      const badge = b.jornadasEst != null
+        ? `~${b.jornadasEst} jornada${b.jornadasEst !== 1 ? 's' : ''} rest.`
+        : 'Pendiente 1ª jornada';
+      return `<div class="buque-cell" onclick="openManualBuque('${b.id}')" style="position:relative">
+        <button class="buque-del-btn" title="Eliminar buque"
+                onclick="event.stopPropagation();deleteBuqueDb(${b._dbId},'${String(nombre).replace(/'/g, "\\'")}')">×</button>
+        <div class="buque-name">${nombre}</div>
+        <div class="buque-sub">${cargo}${berth ? ' · ' + berth : ''}</div>
+        ${manosLine}
+        <div class="buque-badge bb-blue">${badge}</div>
+        <div class="buque-prog-bg"><div class="buque-prog-fill" style="width:${Math.min(100, pct)}%;background:${barra}"></div></div>
+        <div class="buque-tons">${done.toLocaleString('es-ES')} T / ${total.toLocaleString('es-ES')} T</div>
+        <div class="buque-pct" style="color:${barra}">${pct}%${b.sobrecumple ? ' ↑' : ''}</div>
+      </div>`;
+    }).join('');
+    return;
+  }
+
+  // Modo offline / demo: comportamiento original (estáticos + manuales).
   const allItems = [
     ...BUQUES_STATIC.map((b, i) => ({ type:'static', key:i, prioridad:b.prioridad, pct:b.pct })),
     ...BUQUES_MANUAL.map(b => ({
@@ -642,7 +720,7 @@ function showBuqueDetailByImo(imo) {
     </div>`;
 }
 
-function addBuqueManual() {
+async function addBuqueManual() {
   const nombre = (document.getElementById('bqNombre')?.value || '').trim().toUpperCase();
   const carga  = (document.getElementById('bqCarga')?.value  || '').trim();
   const muelle = (document.getElementById('bqMuelle')?.value || '').trim();
@@ -657,6 +735,39 @@ function addBuqueManual() {
     alert('Completa los campos obligatorios: nombre, carga, muelle, toneladas y jornadas.');
     return;
   }
+  // Persistir en Spring. Sin esto el buque solo vivía en memoria y el sondeo de
+  // apiLoadAll (que reasigna BUQUES_MANUAL con lo que hay en BD) lo borraba a los 30 s.
+  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
+    try {
+      const creado = await apiCreateBuque({
+        nombre, tipoCarga: carga, muelle, jornadasDiarias, estado: 'OPERATIVO',
+        // El campo "toneladas" del formulario ya tiene destino en BD (buque.total_ton),
+        // que es el total contra el que se calcula pendiente y % de avance.
+        totalTon: toneladas || null,
+      });
+      // Manos declaradas en el alta: se imputan a cada jornada del buque.
+      if (manos.length) {
+        const palas = numPalas, gruas = numGruas;
+        await Promise.all(
+          JORNADAS_DEF.slice(0, jornadasDiarias).map(s =>
+            apiUpdateManos(creado.id, s.idx, palas, gruas))
+        );
+      }
+      toggleBuqueForm();
+      ['bqNombre','bqCarga','bqMuelle','bqToneladas','bqJornadasTotal'].forEach(id => { const el=document.getElementById(id); if(el) el.value=''; });
+      document.getElementById('bqPrioridad').checked = false;
+      document.getElementById('bqJornadasDia').value = '3';
+      document.getElementById('bqNumPalas').value = '0';
+      document.getElementById('bqNumGruas').value = '0';
+      // Recarga desde BD: repuebla BUQUES_MANUAL con la forma que espera el render.
+      await apiLoadAll();
+      return;
+    } catch (e) {
+      alert('No se pudo guardar el buque: ' + e.message);
+      return;
+    }
+  }
+
   const id = 'BMAN-' + String(BUQUES_MANUAL.length + 1).padStart(3, '0');
   BUQUES_MANUAL.push({ id, nombre, carga, muelle, toneladas, jornadasTotal, jornadasDiarias, prioridad, manos, jornadasCompletadas:0 });
   toggleBuqueForm();
@@ -670,6 +781,21 @@ function addBuqueManual() {
 
 // Keep addBuque as no-op (legacy, API not used in offline mode)
 async function addBuque() { addBuqueManual(); }
+
+// Borra un buque de la BD y repinta desde la API. Requiere rol ADMIN.
+async function deleteBuqueDb(dbId, nombre) {
+  if (dbId == null) return;
+  if (!confirm(`¿Eliminar el buque ${nombre}?\n\nSe borrarán también sus manos y descargas por jornada. Esta acción no se puede deshacer.`)) return;
+  try {
+    await apiDeleteBuque(dbId);
+  } catch (e) {
+    if (e.status === 403)      alert('Necesitas rol ADMIN para eliminar buques. Entra como admin@psc.es.');
+    else if (e.status === 409) alert(e.message);   // p. ej. tiene inspecciones asociadas
+    else                       alert('No se pudo eliminar el buque: ' + e.message);
+    return;
+  }
+  await apiLoadAll();
+}
 
 let _openBuqueRef = null;
 
@@ -700,98 +826,383 @@ function openStaticBuque(idx) {
   });
 }
 
-function openManualBuque(id) {
+async function openManualBuque(id) {
   const b = BUQUES_MANUAL.find(x => x.id === id);
   if (!b) return;
   _openBuqueRef = { type:'manual', key:id };
   _initMPJ(b);
-  const pct = Math.round(b.jornadasCompletadas / b.jornadasTotal * 100);
-  const doneTons = Math.round(b.toneladas * pct / 100);
-  const tonsPerJornada = Math.round(b.toneladas / b.jornadasTotal);
-  renderBuqueDetailView({
-    nombre: b.nombre, carga: b.carga, muelle: b.muelle,
-    totalTons: b.toneladas, doneTons, remainTons: b.toneladas - doneTons, pct,
-    tonsPerJornada, jornadasTotal: b.jornadasTotal, jornadasDone: b.jornadasCompletadas,
-    jornadasRestantes: b.jornadasTotal - b.jornadasCompletadas,
-    jornadasDiarias: b.jornadasDiarias, prioridad: b.prioridad,
-    fill: b.prioridad ? '#DC2626' : '#2563EB', manosPorJornada: b.manosPorJornada,
-  });
+
+  const jornadasDiarias = b.jornadasDiarias || 4;
+  let data;
+  if (b._dbId != null) {
+    // Buque de la base de datos: el estado completo viene de /seguimiento. Se relee al
+    // abrir la ficha para no pintar lo que quedó cacheado en el último sondeo.
+    const seg = await apiGetSeguimiento(b._dbId) || b.seg || null;
+    if (seg) b.seg = seg;
+
+    const totalTons = Math.round(seg?.totalTon || b.totalTons || 0);
+    const doneTons  = Math.round(seg?.descargadoT ?? b.doneTons ?? 0);
+    const remainTons = Math.max(0, totalTons - doneTons);
+    const jornadasRestantes = seg?.jornadasRestantes ?? 0;
+    const jornadasDone = seg?.jornadasCerradas ?? 0;
+    data = {
+      nombre: b.n || '—', carga: b.cargo || '—', muelle: b.berth || '—',
+      totalTons, doneTons, remainTons,
+      pct: seg?.avancePct != null ? Math.round(seg.avancePct) : (b.pct || 0),
+      // El objetivo de la jornada ya NO es "total ÷ jornadas": lo calcula el backend
+      // desde el rendimiento del material y las manos asignadas.
+      tonsPerJornada: Math.round(seg?.jornadaActiva?.objetivoT || 0),
+      jornadasTotal: jornadasDone + jornadasRestantes, jornadasDone,
+      jornadasRestantes, jornadasDiarias, prioridad: false,
+      fill: '#2563EB', manosPorJornada: b.manosPorJornada,
+      seg, dbId: b._dbId,
+    };
+  } else {
+    // Buque añadido a mano por el formulario (demo/offline).
+    const pct = Math.round(b.jornadasCompletadas / b.jornadasTotal * 100) || 0;
+    const doneTons = Math.round((b.toneladas || 0) * pct / 100);
+    const total = b.toneladas || 0;
+    data = {
+      nombre: b.nombre, carga: b.carga, muelle: b.muelle,
+      totalTons: total, doneTons, remainTons: total - doneTons, pct,
+      tonsPerJornada: Math.round(total / (b.jornadasTotal || 1)),
+      jornadasTotal: b.jornadasTotal, jornadasDone: b.jornadasCompletadas,
+      jornadasRestantes: b.jornadasTotal - b.jornadasCompletadas,
+      jornadasDiarias, prioridad: b.prioridad,
+      fill: b.prioridad ? '#DC2626' : '#2563EB', manosPorJornada: b.manosPorJornada,
+    };
+  }
+  renderBuqueDetailView(data);
 }
 
-function adjustManosJornada(tipo, delta, jornadaIdx) {
-  if (!_openBuqueRef) return;
-  const b = _openBuqueRef.type === 'static'
-    ? BUQUES_STATIC[_openBuqueRef.key]
-    : BUQUES_MANUAL.find(x => x.id === _openBuqueRef.key);
-  if (!b?.manosPorJornada?.[jornadaIdx]) return;
-  const m = b.manosPorJornada[jornadaIdx];
-  m[tipo] = Math.max(0, m[tipo] + delta);
-  const el = document.getElementById(`mj-${jornadaIdx}-${tipo}`);
+/**
+ * Palas y grúas de la jornada EN CURSO. Son las de este turno concreto, no las del plan:
+ * al guardarlas quedan declaradas y un cambio de plantilla ya no las pisa.
+ *
+ * <p>Cada cambio hace que el backend recalcule el objetivo de la jornada y, con él, las
+ * jornadas que faltan y la fecha proyectada de fin. Va con un pequeño retardo para no
+ * lanzar una petición por cada clic cuando se pulsa varias veces seguidas.
+ */
+let _manosDebounce = null;
+
+function ajustarManosActiva(tipo, delta) {
+  if (_openBuqueRef?.type !== 'manual') return;
+  const b = BUQUES_MANUAL.find(x => x.id === _openBuqueRef.key);
+  const activa = b?.seg?.jornadaActiva;
+  if (!b || b._dbId == null || !activa) return;
+
+  const manos = {
+    palas: activa.palas || 0,
+    gruas: activa.gruas || 0,
+  };
+  manos[tipo] = Math.max(0, manos[tipo] + delta);
+  // Se refleja ya en la jornada activa en memoria para que clics seguidos se acumulen.
+  activa.palas = manos.palas;
+  activa.gruas = manos.gruas;
+
+  const el = document.getElementById(`activa-${tipo}`);
   if (el) {
-    el.textContent = m[tipo];
-    el.style.color = m[tipo] > 0 ? (tipo === 'palas' ? '#1D4ED8' : '#C2410C') : 'var(--text3)';
+    el.textContent = manos[tipo];
+    el.style.color = manos[tipo] > 0 ? (tipo === 'palas' ? '#1D4ED8' : '#C2410C') : 'var(--text3)';
   }
+
+  clearTimeout(_manosDebounce);
+  _manosDebounce = setTimeout(async () => {
+    try {
+      await apiFijarManosJornada(b._dbId, activa.franja, manos.palas, manos.gruas, activa.fecha);
+    } catch (e) {
+      alert('No se pudieron guardar las manos: ' + (e.message || e));
+    }
+    // Repinta la ficha con el objetivo y las jornadas restantes ya recalculados, y
+    // refresca la gráfica del dashboard, que también depende de la estimación.
+    if (typeof buildRendimientoLive === 'function') await buildRendimientoLive();
+    if (_openBuqueRef?.type === 'manual') await openManualBuque(_openBuqueRef.key);
+  }, 450);
+}
+
+/**
+ * Tarjeta con las dos fechas de fin de descarga.
+ *
+ * - Previsto: el plan que se fijó al dar de alta el buque. No se mueve.
+ * - Proyectado: recalculado con el ritmo real cada vez que se cierra una jornada.
+ *
+ * Mientras no haya ninguna jornada cerrada no hay ritmo real, así que no se inventa una
+ * proyección: se dice explícitamente que está pendiente de la primera jornada.
+ */
+function renderFinDescargaCard(seg) {
+  if (!seg) return '';
+
+  const bloque = (titulo, sub, fin, acento) => `
+    <div style="padding:16px;flex:1;min-width:200px">
+      <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">${titulo}</div>
+      <div style="font-size:19px;font-weight:700;color:${acento};line-height:1.2">${fin ? fmtFinJornada(fin.fin) : '—'}</div>
+      <div style="font-size:10px;color:var(--text3);margin-top:4px">${fin
+        ? `Jornada ${fin.numeroJornada} de ${fin.jornadasTotales} · franja ${fin.rango}`
+        : sub}</div>
+    </div>`;
+
+  const nivel = NIVEL_DESVIACION[seg.nivelDesviacion] || null;
+  const desv = seg.desviacionJornadas;
+  const chip = nivel && desv != null
+    ? `<span style="background:${nivel.bg};color:${nivel.color};border-radius:10px;padding:3px 10px;font-size:10.5px;font-weight:700">
+         ${desv > 0 ? '+' : ''}${desv} jornada${Math.abs(desv) === 1 ? '' : 's'} · ${nivel.label}
+       </span>`
+    : '';
+
+  return `
+    <div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="card-title-bar" style="background:#7C3AED"></span>Fin de descarga</div>
+        ${chip}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;border-top:1px solid var(--border)">
+        ${bloque('Fin previsto', 'Sin plan: falta el total del buque o las manos', seg.finPrevisto, 'var(--text)')}
+        <div style="width:1px;background:var(--border)"></div>
+        ${bloque('Fin proyectado', 'Pendiente de la primera jornada', seg.finProyectado,
+                 nivel ? nivel.color : 'var(--text3)')}
+        <div style="width:1px;background:var(--border)"></div>
+        <div style="padding:16px;flex:1;min-width:180px">
+          <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Ritmo real</div>
+          <div style="font-size:19px;font-weight:700;font-family:var(--mono);color:var(--text);line-height:1.2">
+            ${seg.ritmoRealT != null ? Math.round(seg.ritmoRealT).toLocaleString('es-ES') + ' T/j' : '—'}
+          </div>
+          <div style="font-size:10px;color:var(--text3);margin-top:4px">
+            ${seg.jornadasCerradas} jornada${seg.jornadasCerradas === 1 ? '' : 's'} cerrada${seg.jornadasCerradas === 1 ? '' : 's'}
+          </div>
+        </div>
+      </div>
+      ${seg.notaProyeccion ? `<div style="padding:10px 16px;border-top:1px solid var(--border);font-size:10.5px;color:var(--text3);background:var(--surface2)">${seg.notaProyeccion}</div>` : ''}
+    </div>`;
+}
+
+// ── Reloj de la jornada en curso ─────────────────────────────────────────────
+//
+// La ficha de un buque tiene que envejecer sola: el cronómetro avanza y, cuando dan las
+// 12:00 o las 18:00, la jornada activa pasa a ser la siguiente. Sin esto había que
+// recargar para que la pantalla dejara de mentir sobre qué turno se está trabajando.
+
+let _jornadaTicker = null;
+let _jornadaSlotVisible = null;
+
+function iniciarRelojJornada() {
+  _jornadaSlotVisible = getCurrentJornada().idx;
+  if (_jornadaTicker) return;
+  _jornadaTicker = setInterval(async () => {
+    const view = document.getElementById('opsVesselView');
+    if (!_openBuqueRef || !view || view.style.display === 'none') return;
+
+    const idx = getCurrentJornada().idx;
+    if (idx !== _jornadaSlotVisible) {
+      // Cambio de turno: la jornada activa es otra, hay que rehacer la ficha entera.
+      _jornadaSlotVisible = idx;
+      if (_openBuqueRef.type === 'manual') await openManualBuque(_openBuqueRef.key);
+      else openStaticBuque(_openBuqueRef.key);
+      return;
+    }
+    actualizarCronometroJornada();
+  }, 60000);
+}
+
+/**
+ * Refresca solo el cronómetro, sin repintar la ficha. Repintarla entera cada minuto
+ * borraría el formulario de cierre a medio rellenar, que es justo lo que alguien puede
+ * estar tecleando al final del turno.
+ */
+function actualizarCronometroJornada() {
+  const cur = getCurrentJornada();
+  const crono = document.getElementById('jornadaCrono');
+  if (crono) {
+    crono.innerHTML = `${Math.floor(cur.elapsed/60)}<span style="font-size:14px">h</span> `
+      + `${String(cur.elapsed%60).padStart(2,'0')}<span style="font-size:14px">m</span>`;
+  }
+  const pct = document.getElementById('jornadaCronoPct');
+  if (pct) pct.textContent = `${cur.pct}% de la jornada (6 horas)`;
+  const bar = document.getElementById('jornadaCronoBar');
+  if (bar) bar.style.width = `${cur.pct}%`;
+}
+
+/**
+ * Manos que el trabajador declara al cerrar. Arrancan en las planificadas para esa
+ * franja y se corrigen si el turno acabó trabajando con otras, que es lo habitual.
+ */
+let _cierreManos = { palas: 0, gruas: 0 };
+
+/**
+ * Historial de jornadas: SOLO las cerradas, que son las únicas con toneladas reales.
+ * Las pendientes y la que está en curso no tienen nada medido que enseñar aquí — su
+ * sitio es el calendario de arriba, con su objetivo.
+ */
+function renderHistorialJornadas(seg) {
+  if (!seg) return '';
+  const cerradas = (seg.jornadas || []).filter(j => j.estado === 'CERRADA')
+    .sort((a, b) => b.numero - a.numero); // la más reciente arriba
+
+  if (!cerradas.length) {
+    return `<div class="card">
+      <div class="card-header">
+        <div class="card-title"><span class="card-title-bar" style="background:#16A34A"></span>Historial de jornadas</div>
+      </div>
+      <div style="padding:22px 16px;text-align:center;font-size:11.5px;color:var(--text3)">
+        Todavía no se ha cerrado ninguna jornada de este buque.
+      </div>
+    </div>`;
+  }
+
+  const totalReal = cerradas.reduce((s, j) => s + (j.realT || 0), 0);
+  const filas = cerradas.map(j => {
+    const c = j.cumplimientoPct;
+    const col = c == null ? 'var(--text3)' : c >= 110 ? '#16A34A' : c >= 90 ? '#2563EB' : c >= 70 ? '#D97706' : '#DC2626';
+    const bg  = c == null ? 'var(--surface2)' : c >= 110 ? '#DCFCE7' : c >= 90 ? '#DBEAFE' : c >= 70 ? '#FEF3C7' : '#FEE2E2';
+    const fecha = new Date(j.fecha + 'T00:00:00').toLocaleDateString('es-ES', { day:'numeric', month:'short' });
+    return `<tr style="border-top:1px solid var(--border)">
+      <td style="padding:9px 10px;font-family:var(--mono);font-size:11.5px;font-weight:700">#${j.numero}</td>
+      <td style="padding:9px 10px;font-size:11.5px">${fecha}<span style="color:var(--text3)"> · ${j.rango}</span></td>
+      <td style="padding:9px 10px;font-size:11px;color:var(--text3)">${j.palas}P · ${j.gruas}G</td>
+      <td style="padding:9px 10px;font-family:var(--mono);font-size:11.5px;color:var(--text3);text-align:right">${
+        j.objetivoT ? Math.round(j.objetivoT).toLocaleString('es-ES') : '—'}</td>
+      <td style="padding:9px 10px;font-family:var(--mono);font-size:12px;font-weight:700;text-align:right">${
+        Math.round(j.realT || 0).toLocaleString('es-ES')} T</td>
+      <td style="padding:9px 10px;text-align:right"><span style="background:${bg};color:${col};padding:2px 9px;border-radius:20px;font-size:10.5px;font-weight:700">${
+        c != null ? c + '%' : '—'}</span></td>
+      <td style="padding:9px 10px;font-size:10.5px;color:var(--text3)">${j.cerradaPor || '—'}</td>
+    </tr>
+    ${j.nota ? `<tr><td colspan="7" style="padding:0 10px 9px 42px">
+      <div style="font-size:10.5px;color:var(--text2);background:#FEF9C3;border-left:3px solid #EAB308;border-radius:0 4px 4px 0;padding:6px 10px">
+        <strong style="color:#854D0E">Relevo:</strong> ${j.nota}
+      </div></td></tr>` : ''}`;
+  }).join('');
+
+  return `<div class="card">
+    <div class="card-header">
+      <div class="card-title"><span class="card-title-bar" style="background:#16A34A"></span>Historial de jornadas</div>
+      <span style="font-size:11px;color:var(--text3)">${cerradas.length} cerrada${cerradas.length === 1 ? '' : 's'} · ${
+        Math.round(totalReal).toLocaleString('es-ES')} T descargadas</span>
+    </div>
+    <div style="overflow-x:auto">
+      <table style="width:100%;border-collapse:collapse">
+        <thead><tr style="background:var(--surface2)">
+          ${['Jornada','Fecha y franja','Manos','Objetivo','Real','Cumplim.','Cerrada por']
+            .map((h, i) => `<th style="padding:8px 10px;font-size:9.5px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.05em;text-align:${i >= 3 && i <= 5 ? 'right' : 'left'}">${h}</th>`).join('')}
+        </tr></thead>
+        <tbody>${filas}</tbody>
+      </table>
+    </div>
+  </div>`;
+}
+
+/** Muestra/oculta el formulario de cierre de la jornada en curso. */
+function cerrarJornadaToggle(mostrar) {
+  const form = document.getElementById('cierreJornadaForm');
+  const btn  = document.getElementById('cierreJornadaBtn');
+  if (!form || !btn) return;
+  form.style.display = mostrar ? 'flex' : 'none';
+  btn.style.display  = mostrar ? 'none' : '';
+  if (mostrar) {
+    // Parte de lo que muestra la tarjeta, que ya son las manos de la jornada activa.
+    _cierreManos = {
+      palas: parseInt(document.getElementById('cierre-palas')?.textContent) || 0,
+      gruas: parseInt(document.getElementById('cierre-gruas')?.textContent) || 0,
+    };
+    document.getElementById('cierreJornadaInput')?.focus();
+  }
+}
+
+/** Stepper de manos del formulario de cierre. Solo toca esta jornada, no la plantilla. */
+function cierreAjustarManos(tipo, delta) {
+  _cierreManos[tipo] = Math.max(0, (_cierreManos[tipo] || 0) + delta);
+  const el = document.getElementById(`cierre-${tipo}`);
+  if (el) el.textContent = _cierreManos[tipo];
+}
+
+/**
+ * Cierra la jornada en curso con las toneladas contadas a mano. El backend calcula el
+ * cumplimiento, actualiza el acumulado y recalcula ritmo, jornadas restantes y fin
+ * proyectado; aquí basta con releer el seguimiento y repintar.
+ */
+async function cerrarJornadaSubmit(buqueId, slotIdx) {
+  const input = document.getElementById('cierreJornadaInput');
+  const realT = parseFloat(input?.value);
+  if (!(realT >= 0)) {
+    alert('Introduce las toneladas reales descargadas en la jornada.');
+    input?.focus();
+    return;
+  }
+  if (buqueId == null) return;
+
+  try {
+    // Se mandan las manos declaradas: el backend recalcula con ellas el objetivo contra
+    // el que se mide el cumplimiento de esta jornada.
+    await apiCerrarJornada(buqueId, realT, {
+      franja: SLOT_A_FRANJA[slotIdx - 1],
+      palas: _cierreManos.palas,
+      gruas: _cierreManos.gruas,
+      nota: document.getElementById('cierreJornadaNota')?.value || null,
+    });
+  } catch (e) {
+    alert('No se pudo cerrar la jornada: ' + (e.message || e));
+    return;
+  }
+
+  // Rehace el seguimiento de todos los buques (ritmo y gráfica cambian) y vuelve a
+  // abrir la ficha para que se vea ya el fin proyectado nuevo.
+  if (typeof buildRendimientoLive === 'function') await buildRendimientoLive();
+  if (_openBuqueRef?.type === 'manual') await openManualBuque(_openBuqueRef.key);
 }
 
 function renderBuqueDetailView(data) {
   const { nombre, carga, muelle, totalTons, doneTons, remainTons, pct,
           tonsPerJornada, jornadasTotal, jornadasDone, jornadasRestantes,
-          jornadasDiarias, prioridad, fill, manosPorJornada = {} } = data;
+          jornadasDiarias, prioridad, fill, manosPorJornada = {}, seg = null, dbId = null } = data;
 
   const cur = getCurrentJornada();
   const activeSlots = JORNADAS_DEF.slice(0, jornadasDiarias);
   const curSlotActive = activeSlots.some(s => s.idx === cur.idx);
-  const tonsRemainingJornada = Math.max(0, Math.round(tonsPerJornada * (1 - cur.pct / 100)));
-  const tonsDoneJornada = tonsPerJornada - tonsRemainingJornada;
   const daysLeft = Math.max(1, Math.ceil(jornadasRestantes / jornadasDiarias));
 
-  // Jornada schedule rows
-  const jornadaRows = activeSlots.map(slot => {
-    const isActive = slot.idx === cur.idx;
-    const isPast   = slot.idx < cur.idx;
-    let fillPct, statusLabel, statusBg, statusTxt, dotColor;
-    if (isActive) {
-      fillPct = cur.pct; statusLabel = 'En curso';
-      statusBg = '#EFF6FF'; statusTxt = '#1E40AF'; dotColor = fill;
-    } else if (isPast) {
-      fillPct = 100; statusLabel = 'Completada';
-      statusBg = '#DCFCE7'; statusTxt = '#14532D'; dotColor = '#16A34A';
-    } else {
-      fillPct = 0; statusLabel = 'Pendiente';
-      statusBg = 'var(--surface2)'; statusTxt = 'var(--text3)'; dotColor = 'var(--border2)';
-    }
-    const barColor = isActive ? fill : (isPast ? '#16A34A' : 'var(--border2)');
-    const rowBg = isActive ? `background:${fill}18;` : '';
-    const jm = manosPorJornada[slot.idx] || {palas:0, gruas:0};
-    const sbtn = `border:1px solid var(--border);background:var(--surface);cursor:pointer;border-radius:4px;width:18px;height:18px;font-size:12px;font-weight:700;color:var(--text2);line-height:1;padding:0;font-family:var(--font);flex-shrink:0`;
-    const steppers = `<div style="display:flex;align-items:center;gap:10px;flex-shrink:0;margin-right:4px">
-      <div style="display:flex;align-items:center;gap:3px">
-        <span style="font-size:9px;font-weight:700;color:#1D4ED8;width:12px;flex-shrink:0">P</span>
-        <button style="${sbtn}" onclick="adjustManosJornada('palas',-1,${slot.idx})">−</button>
-        <span id="mj-${slot.idx}-palas" style="font-family:var(--mono);font-size:12px;font-weight:700;width:18px;text-align:center;color:${jm.palas>0?'#1D4ED8':'var(--text3)'}">${jm.palas}</span>
-        <button style="${sbtn}" onclick="adjustManosJornada('palas',1,${slot.idx})">+</button>
-      </div>
-      <div style="display:flex;align-items:center;gap:3px">
-        <span style="font-size:9px;font-weight:700;color:#C2410C;width:12px;flex-shrink:0">G</span>
-        <button style="${sbtn}" onclick="adjustManosJornada('gruas',-1,${slot.idx})">−</button>
-        <span id="mj-${slot.idx}-gruas" style="font-family:var(--mono);font-size:12px;font-weight:700;width:18px;text-align:center;color:${jm.gruas>0?'#C2410C':'var(--text3)'}">${jm.gruas}</span>
-        <button style="${sbtn}" onclick="adjustManosJornada('gruas',1,${slot.idx})">+</button>
-      </div>
-    </div>`;
-    return `<div class="bq-jornada-row" style="border-radius:6px;padding:9px 10px;margin-bottom:3px;${rowBg}">
-      <div style="width:28px;height:28px;border-radius:50%;background:${dotColor}22;border:2px solid ${dotColor};display:flex;align-items:center;justify-content:center;flex-shrink:0">
-        <span style="font-size:10px;font-weight:700;color:${dotColor}">${slot.idx}</span>
-      </div>
-      <div style="width:85px;margin-left:4px;flex-shrink:0">
-        <div style="font-size:11px;font-weight:${isActive?700:500};color:${isActive?fill:'var(--text)'}">${slot.label}</div>
-        <div style="font-size:9.5px;font-family:var(--mono);color:var(--text3)">${slot.range}</div>
-      </div>
-      <div class="bq-jornada-bar" style="height:10px"><div class="bq-jornada-fill" style="width:${fillPct}%;background:${barColor}"></div></div>
-      ${steppers}
-      <div style="width:82px;font-size:11px;font-family:var(--mono);font-weight:600;color:var(--text);text-align:right;padding-right:8px">~${tonsPerJornada.toLocaleString('es-ES')} T</div>
-      <div style="width:78px;text-align:right"><span style="background:${statusBg};color:${statusTxt};border-radius:10px;padding:2px 8px;font-weight:600;font-size:9.5px">${statusLabel}</span></div>
-    </div>`;
-  }).join('');
+  // ── Jornada activa: objetivo, manos y desglose del cálculo ──────────────────
+  // El objetivo lo calcula el backend (rendimiento del material × factores de manos);
+  // en modo offline no hay de dónde sacarlo y se cae al valor que traiga el demo.
+  const activa = seg?.jornadaActiva || null;
+  const desglose = activa?.desglose || null;
+  const objetivoJornada = activa?.objetivoT ?? (tonsPerJornada || null);
+  const objetivoEstimado = !!desglose?.estimado;
+  const manosActivas = {
+    palas: activa?.palas ?? (manosPorJornada[cur.idx]?.palas || 0),
+    gruas: activa?.gruas ?? (manosPorJornada[cur.idx]?.gruas || 0),
+  };
+  const desgloseTexto = desglose
+    ? (desglose.fuente === 'SIN_DATOS'
+        ? 'Sin histórico ni referencia: no se puede calcular objetivo'
+        : `${Math.round(desglose.tJornadaBase).toLocaleString('es-ES')} T base`
+          + ` × ${desglose.factorManos} (${desglose.manos} manos`
+          + ` vs ${desglose.manosReferencia} de referencia)`
+          + (objetivoEstimado ? ' · sin histórico del material' : ` · ${desglose.nMuestras} jornadas`))
+    // Sin backend no hay desglose que enseñar; se evita además dividir por cero cuando
+    // el buque todavía no tiene ninguna jornada planificada.
+    : (jornadasTotal > 0
+        ? `media: ${totalTons.toLocaleString('es-ES')} T ÷ ${jornadasTotal} jorn.`
+        : 'sin jornadas planificadas todavía');
+
+  // ── Fechas de fin: prevista (fija) vs proyectada (ritmo real) ───────────────
+  const cardFinDescarga = renderFinDescargaCard(seg);
+  const cardHistorial = renderHistorialJornadas(seg);
+
+  // Relevo que dejó por escrito el turno anterior. Va arriba, en la jornada en curso:
+  // es información que hay que leer AL EMPEZAR, no enterrada en el historial.
+  const avisoRelevo = seg?.relevoTurnoAnterior ? `
+    <div style="margin:0 16px 12px;padding:9px 12px;background:#FEF9C3;border-left:3px solid #EAB308;border-radius:0 6px 6px 0">
+      <div style="font-size:9px;font-weight:700;color:#854D0E;text-transform:uppercase;letter-spacing:.06em;margin-bottom:3px">Relevo del turno anterior</div>
+      <div style="font-size:11.5px;color:var(--text2)">${seg.relevoTurnoAnterior}</div>
+    </div>` : '';
+
+  // Sobrecumplimiento: el % que se muestra es el real (puede pasar de 100), pero la
+  // barra se recorta al 100 % porque no hay más carril que pintar. El exceso se dice
+  // aparte en vez de capar el número y hacerlo parecer un empate justo.
+  const sobrecumple = seg ? !!seg.sobrecumplimiento : (totalTons > 0 && doneTons > totalTons);
+  const anchoBarra = Math.min(100, Math.max(0, pct));
+  const colorBarra = sobrecumple ? '#7C3AED' : fill;
+
+  iniciarRelojJornada();
 
   document.getElementById('opsMainView').style.display = 'none';
   const view = document.getElementById('opsVesselView');
@@ -834,7 +1245,8 @@ function renderBuqueDetailView(data) {
         <div style="background:var(--surface);padding:14px 16px">
           <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Descargado</div>
           <div style="font-size:22px;font-weight:700;font-family:var(--mono);color:#16A34A;line-height:1">${doneTons.toLocaleString('es-ES')}</div>
-          <div style="font-size:10px;color:var(--text3);margin-top:2px">${pct}% completado</div>
+          <div style="font-size:10px;color:var(--text3);margin-top:2px">${pct}% completado${sobrecumple
+            ? ' <span style="color:#7C3AED;font-weight:700">· sobrecumplimiento</span>' : ''}</div>
         </div>
         <div style="background:var(--surface);padding:14px 16px">
           <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Pendiente</div>
@@ -855,9 +1267,12 @@ function renderBuqueDetailView(data) {
           <span style="font-size:11px;font-family:var(--mono);color:var(--text2)">${doneTons.toLocaleString('es-ES')} T / ${totalTons.toLocaleString('es-ES')} T</span>
         </div>
         <div style="height:14px;background:var(--surface2);border-radius:7px;overflow:hidden;border:1px solid var(--border);position:relative">
-          <div style="height:100%;width:${pct}%;background:linear-gradient(90deg,${fill},${fill}cc);border-radius:7px;transition:width .4s"></div>
-          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:${pct>45?'#fff':fill}">${pct}%</div>
+          <div style="height:100%;width:${anchoBarra}%;background:linear-gradient(90deg,${colorBarra},${colorBarra}cc);border-radius:7px;transition:width .4s"></div>
+          <div style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:9.5px;font-weight:700;color:${anchoBarra>45?'#fff':colorBarra}">${pct}%</div>
         </div>
+        ${sobrecumple ? `<div style="font-size:10px;color:#7C3AED;margin-top:5px;font-weight:600">
+          Se han descargado ${(doneTons - totalTons).toLocaleString('es-ES')} T más de las declaradas en el manifiesto.
+        </div>` : ''}
       </div>
     </div>
 
@@ -875,42 +1290,98 @@ function renderBuqueDetailView(data) {
           <span style="font-size:10.5px;font-weight:600;color:${fill}">En curso</span>
         </div>` : ''}
       </div>
+      ${avisoRelevo}
       <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:0;border-top:1px solid var(--border)">
         <div style="padding:16px;border-right:1px solid var(--border)">
           <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Tiempo transcurrido</div>
-          <div style="font-size:26px;font-weight:700;font-family:var(--mono);color:var(--text);line-height:1">${Math.floor(cur.elapsed/60)}<span style="font-size:14px">h</span> ${String(cur.elapsed%60).padStart(2,'0')}<span style="font-size:14px">m</span></div>
-          <div style="font-size:10px;color:var(--text3);margin-top:4px">${cur.pct}% de la jornada (6 horas)</div>
+          <div id="jornadaCrono" style="font-size:26px;font-weight:700;font-family:var(--mono);color:var(--text);line-height:1">${Math.floor(cur.elapsed/60)}<span style="font-size:14px">h</span> ${String(cur.elapsed%60).padStart(2,'0')}<span style="font-size:14px">m</span></div>
+          <div id="jornadaCronoPct" style="font-size:10px;color:var(--text3);margin-top:4px">${cur.pct}% de la jornada (6 horas)</div>
           ${curSlotActive ? `<div style="margin-top:8px;height:6px;background:var(--surface2);border-radius:3px;overflow:hidden">
-            <div style="height:100%;width:${cur.pct}%;background:${fill};border-radius:3px"></div>
+            <div id="jornadaCronoBar" style="height:100%;width:${cur.pct}%;background:${fill};border-radius:3px"></div>
           </div>` : ''}
         </div>
         <div style="padding:16px;border-right:1px solid var(--border)">
-          <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Toneladas pendientes</div>
-          <div style="font-size:26px;font-weight:700;font-family:var(--mono);color:${fill};line-height:1">${tonsRemainingJornada.toLocaleString('es-ES')}<span style="font-size:14px"> T</span></div>
-          <div style="font-size:10px;color:var(--text3);margin-top:4px">para completar esta jornada</div>
-          <div style="font-size:10px;color:var(--text3);margin-top:2px">${tonsDoneJornada.toLocaleString('es-ES')} T descargadas en esta jornada</div>
+          <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Manos en esta jornada</div>
+          <!-- Editables en vivo: son las de ESTE turno, no las del plan. Cada cambio
+               recalcula el objetivo y, con él, las jornadas que faltan. -->
+          <div style="display:flex;align-items:center;gap:14px">
+            ${[['palas','P','#1D4ED8'], ['gruas','G','#C2410C']].map(([tipo, letra, color]) => {
+              const val = manosActivas[tipo];
+              const btn = 'border:1px solid var(--border);background:var(--surface);cursor:pointer;border-radius:5px;width:22px;height:22px;font-size:13px;font-weight:700;color:var(--text2);line-height:1;padding:0;font-family:var(--font)';
+              return `<div style="display:flex;align-items:center;gap:5px">
+                <button style="${btn}" ${dbId == null ? 'disabled' : ''} onclick="ajustarManosActiva('${tipo}',-1)">−</button>
+                <div style="text-align:center;min-width:34px">
+                  <div id="activa-${tipo}" style="font-size:24px;font-weight:700;font-family:var(--mono);color:${val>0?color:'var(--text3)'};line-height:1">${val}</div>
+                  <div style="font-size:9px;color:var(--text3);font-weight:700">${letra}</div>
+                </div>
+                <button style="${btn}" ${dbId == null ? 'disabled' : ''} onclick="ajustarManosActiva('${tipo}',1)">+</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <div style="font-size:10px;color:var(--text3);margin-top:6px">${
+            activa?.manosFijadas ? '<span style="color:#7C3AED;font-weight:700">•</span> declaradas para este turno' : 'según el plan de la franja'}</div>
         </div>
         <div style="padding:16px">
-          <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">Objetivo por jornada</div>
-          <div style="font-size:26px;font-weight:700;font-family:var(--mono);color:var(--text);line-height:1">${tonsPerJornada.toLocaleString('es-ES')}<span style="font-size:14px"> T</span></div>
-          <div style="font-size:10px;color:var(--text3);margin-top:4px">media: ${totalTons.toLocaleString('es-ES')} T ÷ ${jornadasTotal} jorn.</div>
+          <div style="font-size:9px;font-weight:700;color:var(--text3);text-transform:uppercase;letter-spacing:.06em;margin-bottom:6px">
+            Objetivo de la jornada${objetivoEstimado ? ' <span style="color:#B45309">· estimado</span>' : ''}
+          </div>
+          <div style="font-size:26px;font-weight:700;font-family:var(--mono);line-height:1;${objetivoEstimado
+              ? 'color:#B45309;border-bottom:2px dashed #FCD34D;display:inline-block;padding-bottom:2px'
+              : 'color:var(--text)'}">${objetivoJornada != null ? Math.round(objetivoJornada).toLocaleString('es-ES') : '—'}<span style="font-size:14px"> T</span></div>
+          <div style="font-size:10px;color:var(--text3);margin-top:4px">${desgloseTexto}</div>
         </div>
       </div>
+
+      ${curSlotActive ? `
+      <!-- Cierre de jornada: la ÚNICA entrada de toneladas reales del sistema. -->
+      <div style="border-top:1px solid var(--border);padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:var(--surface2)">
+        <div style="flex:1;min-width:220px;font-size:10.5px;color:var(--text3);line-height:1.5">
+          Durante el turno no hay medición: las toneladas se anotan al terminar.
+        </div>
+        <div id="cierreJornadaForm" style="display:none;align-items:center;gap:14px;flex-wrap:wrap">
+          <div style="display:flex;align-items:center;gap:8px">
+            <label style="font-size:10.5px;color:var(--text2);font-weight:600">Toneladas reales</label>
+            <input type="number" id="cierreJornadaInput" min="0" step="0.01" placeholder="0"
+                   style="width:110px;padding:6px 9px;border:1px solid var(--border);border-radius:6px;font-family:var(--mono);font-size:12px">
+          </div>
+          <!-- Las manos se corrigen aquí porque varían de una jornada a otra: lo que se
+               planificó no tiene por qué ser lo que acabó trabajando el turno. Al guardar,
+               el objetivo se recalcula con estas para que el cumplimiento sea honesto. -->
+          <div style="display:flex;align-items:center;gap:10px">
+            <span style="font-size:10.5px;color:var(--text2);font-weight:600">Manos reales</span>
+            ${['palas','gruas'].map(t => {
+              const ini = t === 'palas' ? '#1D4ED8' : '#C2410C';
+              const letra = t === 'palas' ? 'P' : 'G';
+              const val = t === 'palas' ? manosActivas.palas : manosActivas.gruas;
+              const sb = 'border:1px solid var(--border);background:var(--surface);cursor:pointer;border-radius:4px;width:20px;height:20px;font-size:12px;font-weight:700;color:var(--text2);line-height:1;padding:0';
+              return `<div style="display:flex;align-items:center;gap:3px">
+                <span style="font-size:9px;font-weight:700;color:${ini};width:12px">${letra}</span>
+                <button style="${sb}" onclick="cierreAjustarManos('${t}',-1)">−</button>
+                <span id="cierre-${t}" style="font-family:var(--mono);font-size:12px;font-weight:700;width:18px;text-align:center;color:${ini}">${val}</span>
+                <button style="${sb}" onclick="cierreAjustarManos('${t}',1)">+</button>
+              </div>`;
+            }).join('')}
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex:1;min-width:260px">
+            <label style="font-size:10.5px;color:var(--text2);font-weight:600;white-space:nowrap">Nota de relevo</label>
+            <input type="text" id="cierreJornadaNota" maxlength="2000"
+                   placeholder="Para el turno siguiente: incidencias, tajo, averías…"
+                   style="flex:1;padding:6px 9px;border:1px solid var(--border);border-radius:6px;font-size:11.5px">
+          </div>
+          <button class="btn-primary" style="font-size:11.5px;padding:6px 14px"
+                  onclick="cerrarJornadaSubmit(${dbId}, ${cur.idx})">Guardar cierre</button>
+          <button class="btn-ghost" style="font-size:11.5px;padding:6px 12px" onclick="cerrarJornadaToggle(false)">Cancelar</button>
+        </div>
+        <button id="cierreJornadaBtn" class="btn-primary" style="font-size:11.5px;padding:7px 16px"
+                onclick="cerrarJornadaToggle(true)" ${dbId == null ? 'disabled title="Solo para buques de la base de datos"' : ''}>
+          Cerrar jornada ${cur.idx} →
+        </button>
+      </div>` : ''}
     </div>
 
-    <!-- ── Card 3: Calendario de jornadas ── -->
-    <div class="card">
-      <div class="card-header">
-        <div class="card-title">
-          <span class="card-title-bar" style="background:var(--blue)"></span>
-          Jornadas del día
-        </div>
-        <span style="font-size:11px;color:var(--text3)">${jornadasDiarias} × 6h · ${jornadasDiarias === 4 ? '24h continuas' : '06:00 – 00:00'}</span>
-      </div>
-      <div style="padding:8px 12px 12px">
-        ${jornadaRows}
-      </div>
-    </div>`;
+    ${cardFinDescarga}
+
+    ${cardHistorial}`;
 }
 
 let _bqMapInst = null;
@@ -1503,6 +1974,14 @@ const SALIDAS_DS = [
   { label:'UREA (SAHIN 20/04/26)',                     cliente:'Fertiberia',      data:[0,    0, 0,  0] },
 ];
 
+// Las series de arriba son el demo estático. Con backend, `refrescarOperaciones()`
+// las sustituye por las salidas reales de báscula (ver más abajo).
+//
+// Ancho de barra fijo, el mismo con 7 materiales que con 1: Chart.js reparte el hueco
+// de cada franja entre las series que haya, así que sin grosor fijo la gráfica pasaría
+// de barras finas a barrotes en cuanto un día tuviera pocas salidas.
+const ANCHO_BARRA_SALIDAS = 15;
+
 const salidaChart = new Chart(document.getElementById('chartSalidas'), {
   type: 'bar',
   data: {
@@ -1510,7 +1989,7 @@ const salidaChart = new Chart(document.getElementById('chartSalidas'), {
     datasets: SALIDAS_DS.map((d,i)=>({
       label: d.label, cliente: d.cliente,
       data: d.data, backgroundColor: CHART_PALETTE[i % CHART_PALETTE.length],
-      borderRadius: 3, barPercentage: 0.8, categoryPercentage: 0.9
+      borderRadius: 3, barThickness: ANCHO_BARRA_SALIDAS
     }))
   },
   options: {
@@ -1547,7 +2026,7 @@ const campaOpsChart = new Chart(document.getElementById('chartCampasOps'), {
   options: { responsive:true, maintainAspectRatio:false, scales: { x:{grid:{display:false},stacked:true}, y:{grid,stacked:true,ticks:{callback:v=>(v/1000)+'k'}} } }
 });
 
-new Chart(document.getElementById('chartMuelle'), {
+const muelleChart = new Chart(document.getElementById('chartMuelle'), {
   type: 'bar',
   data: {
     labels: ['MUELLE'],
@@ -1563,10 +2042,89 @@ new Chart(document.getElementById('chartMuelle'), {
   },
   options: {
     responsive:true, maintainAspectRatio:false,
-    plugins:{ legend:{display:false}, tooltip:{callbacks:{label:ctx=>`${ctx.dataset.label}: ${ctx.raw.toLocaleString('es-ES')} T`}} },
+    plugins:{ legend:{display:false}, tooltip:{callbacks:{
+      label: ctx => `${ctx.dataset.label}: ${ctx.raw.toLocaleString('es-ES')} T`,
+      // De dónde sale la cifra: nadie pesa el montón, se deduce del balance.
+      afterLabel: ctx => {
+        const d = ctx.dataset;
+        if (d.descargado == null) return '';
+        return `  Descargado ${d.descargado.toLocaleString('es-ES')} T`
+             + ` − retirado ${d.retirado.toLocaleString('es-ES')} T`;
+      }
+    }} },
     scales: { x:{stacked:true,grid:{display:false}}, y:{stacked:true,grid,ticks:{callback:v=>(v/1000).toFixed(0)+'k T'}} }
   }
 });
+
+// ── OPERACIONES EN VIVO ──────────────────────────────────────────────────────
+//
+// Las dos gráficas de arriba nacen con datos de demo. Con backend disponible se
+// sustituyen por movimientos reales, y las dos se mueven con el mismo hecho: registrar
+// la salida de un camión sube "Salidas de material" y baja lo que queda en el muelle.
+
+const PALETA_MATERIAL = ['#D97706','#2563EB','#16A34A','#7C3AED','#DC2626','#0891B2','#DB2777','#65A30D'];
+
+/** Color estable por material: el mismo montón conserva su color entre refrescos. */
+function colorMaterial(nombre, i) {
+  const mapa = { clinker:'#6B7280', arcilla:'#D97706', caolin:'#F59E0B', feldespato:'#FCD34D',
+                 trigo:'#CA8A04', soja:'#65A30D', coque:'#1A1A1A', cemento:'#9CA3AF' };
+  const clave = (nombre || '').toLowerCase();
+  for (const k in mapa) if (clave.includes(k)) return mapa[k];
+  return PALETA_MATERIAL[i % PALETA_MATERIAL.length];
+}
+
+async function refrescarOperaciones() {
+  if (typeof _apiOnline === 'undefined' || !_apiOnline) return;
+
+  const [salidas, muelle] = await Promise.all([apiGetSalidas(), apiGetMuelle()]);
+
+  // ── Salidas de material: una serie por material, un valor por franja ──
+  if (salidas && salidaChart) {
+    salidaChart.data.labels = salidas.franjas;
+    salidaChart.data.datasets = salidas.series.map((s, i) => ({
+      label: s.material,
+      cliente: (s.clientes || []).join(', ') || '—',
+      data: s.toneladas,
+      backgroundColor: colorMaterial(s.material, i),
+      borderRadius: 3,
+      // Grosor fijo: si se dejara al reparto automático, la barra engordaría al haber
+      // pocos materiales y la gráfica cambiaría de aspecto según el día.
+      barThickness: ANCHO_BARRA_SALIDAS,
+    }));
+    // Sin salidas, el eje se queda sin escala y la tarjeta parece rota. Se le da un
+    // techo mínimo para que conserve la rejilla y el mismo alto de siempre.
+    salidaChart.options.scales.y.suggestedMax = salidas.series.length ? undefined : 100;
+    salidaChart.update();
+
+    const sub = document.getElementById('salidasSubtitulo');
+    if (sub) {
+      sub.textContent = salidas.camiones
+        ? `Hoy · ${salidas.totalT.toLocaleString('es-ES')} T en ${salidas.camiones} ${salidas.camiones === 1 ? 'camión' : 'camiones'}`
+        : 'Hoy · sin salidas registradas';
+    }
+  }
+
+  // ── Muelle: lo descargado que todavía no se han llevado los camiones ──
+  if (muelle && muelleChart) {
+    const conStock = muelle.materiales.filter(m => m.enMuelleT > 0);
+    muelleChart.data.datasets = conStock.map((m, i) => ({
+      label: m.material,
+      data: [m.enMuelleT],
+      descargado: m.descargadoT,
+      retirado: m.retiradoT,
+      backgroundColor: colorMaterial(m.material, i),
+      barThickness: 90,
+    }));
+    muelleChart.update();
+
+    const sub = document.getElementById('muelleSubtitulo');
+    if (sub) {
+      sub.textContent = conStock.length
+        ? `${muelle.totalT.toLocaleString('es-ES')} T en ${conStock.length} material${conStock.length === 1 ? '' : 'es'}`
+        : 'Muelle vacío';
+    }
+  }
+}
 
 new Chart(document.getElementById('chartOcup'), {
   type: 'bar',
@@ -2675,6 +3233,22 @@ function danoMaqSelChange() {
   if (wrap) wrap.style.display = val === 'otro' ? '' : 'none';
 }
 
+// `inspeccion.buque_id` es NOT NULL en el esquema, así que una inspección solo se
+// puede persistir si se indica el buque de la operación. Se rellena con los buques
+// de la BD (BUQUES_MANUAL); en modo offline el select queda vacío y no estorba.
+function danosBuildBuqueSelect() {
+  const sel = document.getElementById('danoBuqueSel');
+  if (!sel) return;
+  const prev = sel.value;
+  const buques = (typeof BUQUES_MANUAL !== 'undefined' ? BUQUES_MANUAL : []).filter(b => b._dbId != null);
+  sel.innerHTML = '<option value="">Sin buque (solo local)</option>' +
+    buques.map(b => `<option value="${b._dbId}">${b.n || b.nombre || 'Buque ' + b._dbId}</option>`).join('');
+  if (prev) sel.value = prev;
+}
+
+// UI: 0 sin daño · 1 leve · 2 moderado · 3 grave → enum severidad_dano (sin 'sin daño').
+const DANO_SEV_ENUM = [null, 'LEVE', 'MODERADO', 'GRAVE'];
+
 function danosInitForm() {
   const fechaEl = document.getElementById('danoFechaInput');
   if (fechaEl) fechaEl.value = new Date().toISOString().split('T')[0];
@@ -2683,6 +3257,7 @@ function danosInitForm() {
   DANO_ZONES_DEF.forEach(z => danosZoneState[z.key] = { sev: 0, parts: [], customPart: null });
   danosBuildZones();
   danosBuildMaqSelect();
+  danosBuildBuqueSelect();
 }
 
 function danosResetForm() {
@@ -2702,7 +3277,7 @@ function danosResetForm() {
   danosBuildZones();
 }
 
-function danosSubmit() {
+async function danosSubmit() {
   let   maq   = document.getElementById('danoMaqSel')?.value;
   const tec   = document.getElementById('danoTecInput')?.value?.trim();
   const fecha = document.getElementById('danoFechaInput')?.value;
@@ -2723,7 +3298,41 @@ function danosSubmit() {
     if (danosZoneState[z.key].customPart !== null && danosZoneState[z.key].customPart !== '') parts.push(danosZoneState[z.key].customPart);
     partsObj[z.key] = parts;
   });
-  DANOS_DATA.unshift({ id:newId, maq, tec, fecha:fechaFmt, hora, zones:zonesObj, zonesParts:partsObj, notas:notas||'—', estado, resolucion:null });
+  // Persistir en Spring. Solo se mandan las zonas con daño: el enum severidad_dano
+  // es LEVE|MODERADO|GRAVE y no contempla "sin daño".
+  const rec = { id:newId, maq, tec, fecha:fechaFmt, hora, zones:zonesObj, zonesParts:partsObj, notas:notas||'—', estado, resolucion:null };
+  const buqueId = parseInt(document.getElementById('danoBuqueSel')?.value) || null;
+  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
+    if (!buqueId) {
+      alert('Selecciona el buque de la operación para guardar la inspección en la base de datos. Se registra solo en la vista.');
+    } else {
+      try {
+        const zonasReq = DANO_ZONES_DEF
+          .filter(z => danosZoneState[z.key].sev > 0)
+          .map(z => ({
+            zona: z.label,
+            partes: partsObj[z.key],
+            severidad: DANO_SEV_ENUM[danosZoneState[z.key].sev],
+            hora: hora || null,
+            notas: notas || null,
+            maquinariaId: typeof maqDbId === 'function' ? maqDbId(maq) : null,
+          }));
+        const creada = await apiCreateInspeccion({
+          buqueId,
+          titulo: `Inspección ${maq}${tec ? ' · ' + tec : ''}`,
+          zonas: zonasReq,
+        });
+        // Guardamos los ids de BD para poder resolver las zonas más tarde.
+        rec._dbId = creada.id;
+        rec._dbZonas = (creada.zonas || []).map(z => z.id);
+      } catch (e) {
+        alert('No se pudo guardar la inspección: ' + e.message);
+        return;
+      }
+    }
+  }
+
+  DANOS_DATA.unshift(rec);
   danosResetForm();
   danosRenderHistList();
   danosRenderHistTable();
@@ -2805,13 +3414,29 @@ function danosCloseResolve() {
   if (overlay) overlay.style.display = 'none';
 }
 
-function danosSubmitResolve() {
+async function danosSubmitResolve() {
   const tec   = document.getElementById('danoResolveTec')?.value?.trim();
   const fecha = document.getElementById('danoResolveFecha')?.value;
   const notas = document.getElementById('danoResolveNotas')?.value?.trim();
   if (!tec || !fecha) { alert('Introduce el técnico y la fecha de cierre.'); return; }
   const insp = DANOS_DATA.find(d => d.id === _danoResolvingId);
   if (!insp) return;
+
+  // En BD la resolución es por zona (resolucion 1–1 con inspeccion_zona), así que
+  // cerrar una inspección desde la UI resuelve todas sus zonas abiertas.
+  if (typeof _apiOnline !== 'undefined' && _apiOnline && insp._dbZonas?.length) {
+    try {
+      await Promise.all(insp._dbZonas.map(zonaId => apiResolverZona(zonaId, {
+        tecnico: tec,
+        fecha: new Date(fecha + 'T12:00:00').toISOString(),
+        notas: notas || null,
+      })));
+    } catch (e) {
+      alert('No se pudo registrar la resolución: ' + e.message);
+      return;
+    }
+  }
+
   const d = new Date(fecha + 'T12:00:00');
   const fechaFmt = `${String(d.getDate()).padStart(2,'0')}/${String(d.getMonth()+1).padStart(2,'0')}/${String(d.getFullYear()).slice(2)}`;
   insp.resolucion = { tec, fecha: fechaFmt, notas: notas || '—' };
@@ -3109,8 +3734,8 @@ function maintResetForm() {
   if (fechaEl) fechaEl.value = '2026-05-07';
 }
 
-function maintSubmit() {
-  const maqId   = document.getElementById('maintFormMaq')?.value;
+async function maintSubmit() {
+  let   maqId   = document.getElementById('maintFormMaq')?.value;
   let   tipoKey = document.getElementById('maintFormTipo')?.value;
   const tec     = document.getElementById('maintFormTec')?.value?.trim();
   const fecha   = document.getElementById('maintFormFecha')?.value;
@@ -3133,6 +3758,36 @@ function maintSubmit() {
     let mins = (h2*60+m2)-(h1*60+m1); if (mins < 0) mins += 1440;
     duracion = `${Math.floor(mins/60)}h ${String(mins%60).padStart(2,'0')}min`;
   }
+  // Persistir en Spring. El técnico responsable en BD es el usuario del token
+  // (intervencion.usuario_id), así que el nombre tecleado va en la descripción.
+  const dbId = typeof maqDbId === 'function' ? maqDbId(maqId) : null;
+  if (typeof _apiOnline !== 'undefined' && _apiOnline) {
+    if (dbId == null) {
+      alert(`La máquina ${maqId} no existe en la base de datos: la intervención solo se guarda en la vista.`);
+    } else {
+      try {
+        let mins = null;
+        if (horaInicio && horaFin) {
+          const [h1,m1] = horaInicio.split(':').map(Number), [h2,m2] = horaFin.split(':').map(Number);
+          mins = (h2*60+m2)-(h1*60+m1); if (mins < 0) mins += 1440;
+        }
+        await apiCreateIntervencion({
+          maquinariaId: dbId,
+          tipo: tipoKey,
+          descripcion: [notas, tec ? `Técnico: ${tec}` : null].filter(Boolean).join(' · ') || null,
+          horaInicio: horaInicio || null,
+          horaFin: horaFin || null,
+          duracionMin: mins,
+          horasMaq: horas || null,
+          fecha: new Date(fecha + 'T12:00:00').toISOString(),
+        });
+      } catch (e) {
+        alert('No se pudo guardar la intervención: ' + e.message);
+        return;
+      }
+    }
+  }
+
   MAINT_HIST.unshift({ id:newId, maqId, tipo:tipoKey, tec, fecha:fechaFmt, horaInicio, horaFin, duracion, horasEn:horas, notas:notas||'—' });
   maintRecords = null;
   maintRender();
@@ -3185,74 +3840,214 @@ function maintRender() {
   maintRenderHist();
 }
 
+// ── STOCK (almacenes y campas) ──
+// Alta/actualización de una línea de stock. Un único formulario cubre los dos
+// destinos: el valor del select lleva prefijo 'a-'/'c-' para elegir endpoint.
+
+function stockBuildSelects() {
+  const sel = document.getElementById('stockDestino');
+  if (sel) {
+    const prev = sel.value;
+    const almacenes = typeof ALMACENES_DB !== 'undefined' ? ALMACENES_DB : [];
+    const campas    = typeof CAMPAS_DB    !== 'undefined' ? CAMPAS_DB    : [];
+    sel.innerHTML = '<option value="">Seleccionar destino...</option>' +
+      almacenes.map(a => `<option value="a-${a.id}">🏬 ${a.nombre}</option>`).join('') +
+      campas.map(c => `<option value="c-${c.id}">🗻 ${c.nombre}</option>`).join('');
+    if (prev) sel.value = prev;
+  }
+  const dl = document.getElementById('stockMaterialList');
+  if (dl) {
+    const mats = typeof MATERIALES_DB !== 'undefined' ? MATERIALES_DB : [];
+    dl.innerHTML = mats.map(m => `<option value="${m.nombre}"></option>`).join('');
+  }
+}
+
+function stockResetForm() {
+  ['stockDestino','stockMaterial','stockCantidad','stockMinimo'].forEach(id => {
+    const el = document.getElementById(id); if (el) el.value = '';
+  });
+}
+
+async function stockSubmit() {
+  const destino  = document.getElementById('stockDestino')?.value;
+  const material = document.getElementById('stockMaterial')?.value?.trim();
+  const cantidad = parseFloat(document.getElementById('stockCantidad')?.value);
+  const minimoIn = document.getElementById('stockMinimo')?.value;
+  const minimo   = minimoIn === '' || minimoIn == null ? null : parseFloat(minimoIn);
+
+  if (typeof _apiOnline === 'undefined' || !_apiOnline) {
+    alert('El registro de stock necesita el backend en marcha.');
+    return;
+  }
+  if (!destino)  { alert('Selecciona el almacén o la campa de destino.'); return; }
+  if (!material) { alert('Indica el material.'); return; }
+  if (!isFinite(cantidad) || cantidad < 0) { alert('Introduce una cantidad válida.'); return; }
+
+  // El backend acepta el material por nombre: lo busca en el catálogo o lo crea.
+  const body = { material, cantidad, unidad: 't' };
+  if (minimo != null && isFinite(minimo)) body.minimo = minimo;
+
+  const id = parseInt(destino.slice(2));
+  try {
+    if (destino.startsWith('a-')) await apiSaveAlmacenStock(id, body);
+    else                          await apiSaveCampaStock(id, body);
+  } catch (e) {
+    alert('No se pudo guardar el stock: ' + e.message);
+    return;
+  }
+  stockResetForm();
+  await apiLoadAll();   // repinta almacenes/campas con el stock ya actualizado
+}
+
 danosInitForm();
 danosRenderHistList();
 danosRenderHistTable();
 maintBuildSelects();
 maintRender();
+stockBuildSelects();
 
-// ── RENDIMIENTO DE DESCARGA ──────────────────────────────────────────────────
+// El formulario "Registrar descarga de jornada" se retiró: había dos vías para meter
+// toneladas reales y la de aquí creaba la jornada sin manos, así que su objetivo salía 0
+// y el cumplimiento era inventado. La única entrada es ahora "Cerrar jornada" en la ficha
+// del buque, que hereda las manos del turno y refresca la proyección de fin.
 
-function getRendimientoData() {
-  // Con backend disponible, la gráfica sale de datos reales de la BD (/resumen).
-  if (Array.isArray(REND_DB) && REND_DB.length) return REND_DB.slice();
-  return BUQUES_STATIC.map(b => {
-    const totalTons   = parseFloat(b.total.replace(/\./g,'').replace(',','.')) || 0;
-    const doneTons    = parseFloat(b.tons.replace(/\./g,'').replace(',','.'))  || 0;
-    const jornadasDone = b.jornadasTotal - b.jornadas;
-    const numManos    = (b.manos || []).length;
-    const palas       = (b.manos || []).filter(m => m === 'pala').length;
-    const gruas       = (b.manos || []).filter(m => m === 'grua').length;
-    const tpj_actual  = jornadasDone > 0 ? Math.round(doneTons  / jornadasDone) : 0;
-    const tpj_expect  = Math.round(totalTons / b.jornadasTotal);
-    const tph         = Math.round(tpj_actual / 6);
-    const tph_per_mano= numManos > 0 ? Math.round(tph / numManos) : 0;
-    const efficiency  = tpj_expect > 0 ? Math.round(tpj_actual / tpj_expect * 100) : 0;
-    return { nombre:b.n, totalTons, doneTons, jornadasDone, tpj_actual, tpj_expect,
-             tph, numManos, palas, gruas, tph_per_mano, efficiency, fill:b.fill };
-  }).filter(r => r.jornadasDone > 0);
+// ── PLAN DE DESCARGA POR JORNADAS ────────────────────────────────────────────
+//
+// Este bloque NO mide toneladas descargadas: no existe forma de saberlas durante el
+// turno. Lo único que se puede afirmar es cuántas jornadas se estima que quedan —
+// a partir del rendimiento histórico del material y de las manos asignadas — y en qué
+// día y franja cae la última. Las toneladas que aparecen son siempre objetivo
+// (total ÷ jornadas estimadas), nunca medición.
+
+/**
+ * Proyecta la jornada nº n sobre el calendario de franjas, replicando lo que hace
+ * CalendarioJornadas en el backend. Hace falta aquí para el modo demo/offline, donde
+ * no hay servidor que dé las fechas.
+ */
+function proyectarJornada(desde, jornadasDia, n) {
+  const porDia = jornadasDia === 3 ? 3 : 4;
+  const h = desde.getHours();
+  // Índice de franja: 0 mañana (06-12), 1 tarde (12-18), 2 noche (18-00), 3 madrugada.
+  let slot = h < 6 ? 3 : h < 12 ? 0 : h < 18 ? 1 : 2;
+  const fecha = new Date(desde.getFullYear(), desde.getMonth(), desde.getDate());
+  // La madrugada del día D se trabaja en el día natural D+1: su fecha operativa es D−1.
+  if (slot === 3) fecha.setDate(fecha.getDate() - 1);
+  if (slot >= porDia) { fecha.setDate(fecha.getDate() + 1); slot = 0; }
+
+  const absoluto = slot + Math.max(1, n) - 1;
+  fecha.setDate(fecha.getDate() + Math.floor(absoluto / porDia));
+  const franja = absoluto % porDia;
+
+  // Hora de FIN de esa franja. Noche y madrugada terminan ya en el día siguiente.
+  const finHoras = [12, 18, 24, 30][franja];
+  const fin = new Date(fecha);
+  fin.setHours(finHoras, 0, 0, 0);
+  return { fin, franja, rango: ['06:00–12:00','12:00–18:00','18:00–00:00','00:00–06:00'][franja] };
 }
 
-// Construye el rendimiento por buque desde la API (/resumen de cada buque de BD)
+/**
+ * Una fila por buque con su plan de jornadas. Con backend, sale de /seguimiento;
+ * sin él, se estima sobre el demo estático para que la gráfica no quede vacía.
+ */
+function getRendimientoData() {
+  if (Array.isArray(REND_DB) && REND_DB.length) return REND_DB.slice();
+
+  return BUQUES_STATIC.map(b => {
+    const totalTons  = parseFloat(b.total.replace(/\./g,'').replace(',','.')) || 0;
+    const cerradas   = Math.max(0, b.jornadasTotal - b.jornadas);
+    const restantes  = Math.max(0, b.jornadas);
+    const jornadasDia = b.jornadasDiarias || 4;
+    const totalJornadas = cerradas + restantes;
+    const proy = restantes > 0 ? proyectarJornada(new Date(DEMO_NOW), jornadasDia, restantes) : null;
+    return {
+      nombre: b.n,
+      material: (b.sub.split('·')[0] || '').trim(),
+      totalTons,
+      cerradas, restantes, totalJornadas,
+      // Objetivo por jornada = total ÷ jornadas estimadas. Es una expectativa repartida,
+      // no algo que se haya contado.
+      objetivoPorJornada: totalJornadas > 0 ? Math.round(totalTons / totalJornadas) : 0,
+      palas: (b.manos || []).filter(m => m === 'pala').length,
+      gruas: (b.manos || []).filter(m => m === 'grua').length,
+      finPrevistoISO: proy ? proy.fin.toISOString() : null,
+      finProyectadoISO: null,
+      rangoFin: proy ? proy.rango : null,
+      desviacion: null, nivel: null,
+      estimado: true,
+      fill: b.fill,
+    };
+  });
+}
+
+// Construye el rendimiento por buque desde la API (/seguimiento de cada buque de BD)
 // y redibuja la gráfica + KPIs. Se llama al cargar/refrescar datos.
 async function buildRendimientoLive() {
   if (typeof _apiOnline === 'undefined' || !_apiOnline) return;
-  if (!Array.isArray(BUQUES_MANUAL) || !BUQUES_MANUAL.length) { REND_DB = null; return; }
+  if (!Array.isArray(BUQUES_MANUAL) || !BUQUES_MANUAL.length) {
+    // Al borrar el último buque hay que repintar igualmente: si se saliera aquí sin
+    // hacerlo, la gráfica y las tarjetas se quedarían mostrando el buque ya eliminado.
+    REND_DB = null;
+    if (typeof initRendimiento === 'function') initRendimiento();
+    if (typeof renderAllBuques === 'function') renderAllBuques();
+    return;
+  }
   try {
-    const resumenes = await Promise.all(
-      BUQUES_MANUAL.map(b => apiGetResumen(b._dbId).catch(() => null))
+    // /seguimiento trae en una sola llamada lo que antes había que componer: avance por
+    // jornadas CERRADAS, ritmo real, jornadas restantes y las dos fechas de fin.
+    const segs = await Promise.all(
+      BUQUES_MANUAL.map(b => apiGetSeguimiento(b._dbId).catch(() => null))
     );
     const rows = [];
     BUQUES_MANUAL.forEach((b, i) => {
-      const resumen = resumenes[i];
-      if (!Array.isArray(resumen)) return;
-      const conReal = resumen.filter(r => (r.realTon || 0) > 0);
-      if (!conReal.length) return;
-      const n = conReal.length;
-      const sumReal = conReal.reduce((s, r) => s + r.realTon, 0);
-      const sumObj  = conReal.reduce((s, r) => s + (r.objetivoTon || 0), 0);
-      const tpj_actual = Math.round(sumReal / n);
-      const tpj_expect = sumObj > 0 ? Math.round(sumObj / n) : tpj_actual;
-      const numManos = (b.manos || []).length;
-      const palas = (b.manos || []).filter(m => m === 'pala').length;
-      const gruas = (b.manos || []).filter(m => m === 'grua').length;
-      const tph = Math.round(tpj_actual / 6);
-      const efficiency = tpj_expect > 0 ? Math.round(tpj_actual / tpj_expect * 100) : 0;
-      const fill = efficiency >= 110 ? '#16A34A' : efficiency >= 90 ? '#2563EB'
-                 : efficiency >= 70 ? '#D97706' : '#DC2626';
-      const est = resumen[0] || {};
+      const seg = segs[i];
+      if (!seg) return;
+      b.seg = seg;
+
+      // Datos para la tarjeta "Buques en puerto". El avance es sobre el total declarado
+      // del buque y NO se capa a 100: pasarse del manifiesto es información real.
+      b.doneTons = seg.descargadoT || 0;
+      b.totalTons = seg.totalTon || 0;
+      b.pct = seg.avancePct != null ? Math.round(seg.avancePct) : 0;
+      b.sobrecumple = !!seg.sobrecumplimiento;
+      b.jornadasEst = seg.jornadasRestantes ?? null;
+
+      // Plan de jornadas: lo cerrado (hecho) más lo que se estima que queda.
+      const cerradas = seg.jornadasCerradas || 0;
+      // Sin ritmo real todavía, lo que queda sale del plan inicial; si tampoco hay
+      // plan, no se dibuja el buque en vez de inventar una duración.
+      const restantes = seg.jornadasRestantes
+        ?? (seg.finPrevisto ? Math.max(0, seg.finPrevisto.jornadasTotales - cerradas) : null);
+      if (restantes == null) return;
+
+      const activa = seg.jornadaActiva || null;
+      const totalJornadas = cerradas + restantes;
       rows.push({
-        nombre: b.n, totalTons: sumObj, doneTons: sumReal, jornadasDone: n,
-        tpj_actual, tpj_expect, tph, numManos, palas, gruas,
-        tph_per_mano: numManos > 0 ? Math.round(tph / numManos) : 0, efficiency, fill,
-        // Estimador de jornadas (Bloque B): viene en el resumen de la API.
-        jornadasEstimadas: est.jornadasEstimadas ?? null,
-        objetivoSugerido: est.objetivoSugeridoPorJornada ?? null,
-        base: est.base ?? null,
+        nombre: b.n,
+        material: seg.material || b.cargo || '—',
+        totalTons: seg.totalTon || 0,
+        cerradas, restantes, totalJornadas,
+        // La cifra que se enseña por jornada es el reparto del total entre las jornadas
+        // estimadas. Si el backend ya calculó el objetivo de la jornada en curso, ese
+        // manda: incorpora las manos concretas de ese turno.
+        objetivoPorJornada: activa?.objetivoT
+          ? Math.round(activa.objetivoT)
+          : (totalJornadas > 0 && seg.totalTon ? Math.round(seg.totalTon / totalJornadas) : 0),
+        palas: activa?.palas ?? 0,
+        gruas: activa?.gruas ?? 0,
+        finPrevistoISO: seg.finPrevisto?.fin || null,
+        finProyectadoISO: seg.finProyectado?.fin || null,
+        rangoFin: (seg.finProyectado || seg.finPrevisto)?.rango || null,
+        desviacion: seg.desviacionJornadas ?? null,
+        nivel: seg.nivelDesviacion || null,
+        // Sin jornadas cerradas no hay ritmo real: el plan es pura estimación histórica.
+        estimado: cerradas === 0 || !!activa?.desglose?.estimado,
+        ritmoReal: seg.ritmoRealT ?? null,
+        fill: NIVEL_DESVIACION[seg.nivelDesviacion]?.color || '#2563EB',
       });
     });
     REND_DB = rows;
     if (typeof initRendimiento === 'function') initRendimiento();
+    if (typeof renderAllBuques === 'function') renderAllBuques(); // tarjetas = mismos buques de BD
   } catch (e) {
     console.warn('[Rendimiento] No se pudo construir desde la API:', e.message);
   }
@@ -3265,40 +4060,70 @@ function initRendimientoChart() {
   if (!canvas) return;
   if (_rendChart) { _rendChart.destroy(); _rendChart = null; }
 
-  const data = getRendimientoData().sort((a,b) => b.tpj_actual - a.tpj_actual);
-  const labels = data.map(d => d.nombre);
-  const actuals = data.map(d => d.tpj_actual);
-  const expects = data.map(d => d.tpj_expect);
-  const barColors = data.map(d =>
-    d.efficiency >= 110 ? '#16A34A' :
-    d.efficiency >= 90  ? '#2563EB' :
-    d.efficiency >= 70  ? '#D97706' : '#DC2626'
-  );
+  // Orden por fecha de fin: arriba el que antes libera atraque. Es el orden con el que
+  // se planifica el muelle; ordenar por tamaño solo diría cuál es el barco más grande.
+  const data = getRendimientoData().sort((a, b) => {
+    const fa = a.finProyectadoISO || a.finPrevistoISO;
+    const fb = b.finProyectadoISO || b.finPrevistoISO;
+    if (!fa && !fb) return a.restantes - b.restantes;
+    if (!fa) return 1;
+    if (!fb) return -1;
+    return new Date(fa) - new Date(fb);
+  });
+
+  const labels    = data.map(d => d.nombre);
+  const cerradas  = data.map(d => d.cerradas);
+  const restantes = data.map(d => d.restantes);
+
+  // Etiqueta al final de cada barra con la fecha prevista de fin: es el dato accionable.
+  // Plugin inline porque el proyecto no carga chartjs-plugin-datalabels y no compensa
+  // añadir una dependencia solo para esto.
+  const etiquetasFin = {
+    id: 'etiquetasFinDescarga',
+    afterDatasetsDraw(chart) {
+      const meta = chart.getDatasetMeta(1); // el tramo estimado es el que cierra la barra
+      if (!meta) return;
+      const ctx = chart.ctx;
+      ctx.save();
+      ctx.font = '700 10px ' + (getComputedStyle(document.body).fontFamily || 'sans-serif');
+      ctx.textBaseline = 'middle';
+      meta.data.forEach((barra, i) => {
+        const d = data[i];
+        if (!d) return;
+        const iso = d.finProyectadoISO || d.finPrevistoISO;
+        ctx.fillStyle = d.fill;
+        ctx.fillText(iso ? fmtFinJornada(iso) : 'sin plan', barra.x + 8, barra.y);
+      });
+      ctx.restore();
+    }
+  };
 
   _rendChart = new Chart(canvas, {
     type: 'bar',
+    plugins: [etiquetasFin],
     data: {
       labels,
       datasets: [
         {
-          label: 'T/jornada real',
-          data: actuals,
-          backgroundColor: barColors,
-          borderRadius: 5,
+          label: 'Jornadas cerradas',
+          data: cerradas,
+          backgroundColor: '#16A34A',
+          borderRadius: { topLeft: 5, bottomLeft: 5 },
           borderSkipped: false,
           barThickness: 18,
+          stack: 'jornadas',
         },
         {
-          label: 'T/jornada esperado',
-          data: expects,
-          backgroundColor: 'transparent',
-          borderColor: data.map(() => 'rgba(0,0,0,.25)'),
-          borderWidth: 2,
-          type: 'line',
-          pointRadius: 4,
-          pointBackgroundColor: data.map(() => 'rgba(0,0,0,.25)'),
-          tension: 0,
-          order: 0,
+          // Tramo estimado: se dibuja translúcido porque no ha ocurrido todavía.
+          label: 'Jornadas estimadas restantes',
+          data: restantes,
+          backgroundColor: data.map(d => (d.fill || '#2563EB') + '55'),
+          borderColor: data.map(d => d.fill || '#2563EB'),
+          borderWidth: { top: 1, right: 1, bottom: 1, left: 0 },
+          borderRadius: { topRight: 5, bottomRight: 5 },
+          borderSkipped: false,
+          barThickness: 18,
+          stack: 'jornadas',
         }
       ]
     },
@@ -3306,32 +4131,52 @@ function initRendimientoChart() {
       indexAxis: 'y',
       responsive: true,
       maintainAspectRatio: false,
+      // Hueco a la derecha para la fecha de fin al final de la barra.
+      layout: { padding: { right: 110 } },
       plugins: {
         legend: { display: true, position: 'top', labels: { font: { size: 11 }, boxWidth: 12, padding: 12 } },
         tooltip: {
           callbacks: {
+            title: items => {
+              const d = data[items[0].dataIndex];
+              return `${d.nombre} · ${d.material}`;
+            },
             label: ctx => {
               const d = data[ctx.dataIndex];
-              if (ctx.datasetIndex === 0) return ` ${ctx.raw.toLocaleString('es-ES')} T/jornada (${d.efficiency}% eficiencia)`;
-              return ` ${ctx.raw.toLocaleString('es-ES')} T/jornada esperado`;
+              return ctx.datasetIndex === 0
+                ? ` ${d.cerradas} jornada${d.cerradas === 1 ? '' : 's'} cerrada${d.cerradas === 1 ? '' : 's'}`
+                : ` ~${d.restantes} jornada${d.restantes === 1 ? '' : 's'} por delante (de ${d.totalJornadas})`;
             },
-            // Estimador de jornadas (Bloque B): media histórica de rendimiento.
             afterBody: items => {
               const d = data[items[0].dataIndex];
-              if (!d || d.jornadasEstimadas == null) return '';
-              const base = d.base === 'GLOBAL' ? ' (global)' : '';
-              const obj = d.objetivoSugerido ? ` · objetivo sugerido ${Math.round(d.objetivoSugerido).toLocaleString('es-ES')} T/j` : '';
-              return `Jornadas estimadas: ~${d.jornadasEstimadas}${base}${obj}`;
+              if (!d) return '';
+              const l = [];
+              if (d.objetivoPorJornada) {
+                l.push(`Objetivo ${d.objetivoPorJornada.toLocaleString('es-ES')} T/jornada`
+                  + (d.totalTons ? ` (${d.totalTons.toLocaleString('es-ES')} T ÷ ${d.totalJornadas} j)` : ''));
+              }
+              if (d.palas || d.gruas) l.push(`Manos: ${d.palas}P · ${d.gruas}G`);
+              const iso = d.finProyectadoISO || d.finPrevistoISO;
+              if (iso) l.push(`Fin ${d.finProyectadoISO ? 'proyectado' : 'previsto'}: ${fmtFinJornada(iso)}${d.rangoFin ? ` (${d.rangoFin})` : ''}`);
+              if (d.desviacion != null) {
+                const n = NIVEL_DESVIACION[d.nivel];
+                l.push(`Desviación: ${d.desviacion > 0 ? '+' : ''}${d.desviacion} jornadas${n ? ` · ${n.label}` : ''}`);
+              }
+              if (d.estimado) l.push('Estimado por histórico: aún sin ritmo real');
+              return l.join('\n');
             }
           }
         }
       },
       scales: {
         x: {
+          stacked: true,
           grid: { color: 'rgba(0,0,0,.06)' },
-          ticks: { font: { size: 11 }, callback: v => v.toLocaleString('es-ES') + ' T' }
+          // Jornadas enteras: media jornada no significa nada operativamente.
+          ticks: { font: { size: 11 }, precision: 0, stepSize: 1, callback: v => v + ' j' }
         },
         y: {
+          stacked: true,
           grid: { display: false },
           ticks: { font: { size: 11, family: 'JetBrains Mono' } }
         }
@@ -3340,113 +4185,76 @@ function initRendimientoChart() {
   });
 }
 
-let _manosChart = null;
-
-function initManosEffChart() {
-  const canvas = document.getElementById('chartManosEff');
-  if (!canvas) return;
-  if (_manosChart) { _manosChart.destroy(); _manosChart = null; }
-
-  const raw = getRendimientoData();
-  // Bucket by numManos
-  const byManos = {};
-  raw.forEach(d => {
-    if (!byManos[d.numManos]) byManos[d.numManos] = [];
-    byManos[d.numManos].push(d.tph);
-  });
-  const labels = Object.keys(byManos).sort((a,b)=>+a-+b).map(k => `${k} mano${+k>1?'s':''}`);
-  const avgs   = Object.keys(byManos).sort((a,b)=>+a-+b).map(k => {
-    const arr = byManos[k];
-    return Math.round(arr.reduce((s,v)=>s+v,0) / arr.length);
-  });
-
-  _manosChart = new Chart(canvas, {
-    type: 'bar',
-    data: {
-      labels,
-      datasets: [{
-        label: 'T/hora promedio',
-        data: avgs,
-        backgroundColor: ['#DBEAFE','#BFDBFE','#93C5FD','#60A5FA'].slice(0, labels.length),
-        borderColor:     ['#2563EB','#1D4ED8','#1E40AF','#1e3a8a'].slice(0, labels.length),
-        borderWidth: 2,
-        borderRadius: 6,
-        borderSkipped: false,
-      }]
-    },
-    options: {
-      responsive: true,
-      maintainAspectRatio: false,
-      plugins: {
-        legend: { display: false },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.raw} T/hora promedio` } }
-      },
-      scales: {
-        y: {
-          grid: { color: 'rgba(0,0,0,.06)' },
-          ticks: { font: { size: 11 }, callback: v => v + ' T/h' }
-        },
-        x: { grid: { display: false }, ticks: { font: { size: 11 } } }
-      }
-    }
-  });
-}
+// La gráfica de "T/hora promedio por número de manos" se ha eliminado: medía una
+// magnitud que no existe. Nunca se sabe cuántas toneladas salen por hora; lo que el
+// número de manos determina es el objetivo de la jornada, y eso ya se ve en la ficha
+// del buque con su desglose.
 
 function renderRendimientoKPIs() {
   const data = getRendimientoData();
   if (!data.length) return;
 
-  const avgTpj    = Math.round(data.reduce((s,d)=>s+d.tpj_actual,0) / data.length);
-  const avgEff    = Math.round(data.reduce((s,d)=>s+d.efficiency,0) / data.length);
-  const best      = data.reduce((a,b)=>b.tpj_actual>a.tpj_actual?b:a);
-  const totalTday = data.reduce((s,d)=>s+d.doneTons,0);
-
-  const effColor  = avgEff>=100?'var(--green)':avgEff>=80?'var(--blue)':avgEff>=60?'var(--amber)':'var(--red)';
-  const effText   = avgEff>=100?'Óptima':avgEff>=80?'Normal':avgEff>=60?'Baja':'Crítica';
+  const jornadasRestantes = data.reduce((s, d) => s + d.restantes, 0);
+  const conFin = data.filter(d => d.finProyectadoISO || d.finPrevistoISO);
+  // El buque que antes libera atraque: es lo que condiciona la siguiente entrada.
+  const proximo = conFin.length
+    ? conFin.reduce((a, b) => new Date(a.finProyectadoISO || a.finPrevistoISO)
+        <= new Date(b.finProyectadoISO || b.finPrevistoISO) ? a : b)
+    : null;
+  const retrasados = data.filter(d => (d.desviacion ?? 0) >= 1).length;
+  const sinRitmo = data.filter(d => d.estimado).length;
 
   const el = document.getElementById('rendKPIRow');
   if (!el) return;
   el.innerHTML = `
     <div class="rend-kpi">
-      <div class="rend-kpi-label">Avg T/jornada terminal</div>
-      <div class="rend-kpi-val" style="color:var(--blue)">${avgTpj.toLocaleString('es-ES')}<span class="rend-kpi-unit"> T</span></div>
-      <div class="rend-kpi-sub">${data.length} buques activos</div>
+      <div class="rend-kpi-label">Jornadas por delante</div>
+      <div class="rend-kpi-val" style="color:var(--blue)">${jornadasRestantes}<span class="rend-kpi-unit"> j</span></div>
+      <div class="rend-kpi-sub">${data.length} buque${data.length === 1 ? '' : 's'} en descarga</div>
     </div>
     <div class="rend-kpi">
-      <div class="rend-kpi-label">Mejor rendimiento</div>
-      <div class="rend-kpi-val" style="color:${best.fill};font-size:16px;font-family:var(--mono)">${best.nombre}</div>
-      <div class="rend-kpi-sub">${best.tpj_actual.toLocaleString('es-ES')} T/jornada · ${best.tph} T/h</div>
+      <div class="rend-kpi-label">Próximo atraque libre</div>
+      <div class="rend-kpi-val" style="font-size:15px;font-family:var(--mono);color:${proximo ? proximo.fill : 'var(--text3)'}">${
+        proximo ? proximo.nombre : '—'}</div>
+      <div class="rend-kpi-sub">${proximo
+        ? fmtFinJornada(proximo.finProyectadoISO || proximo.finPrevistoISO)
+        : 'sin plan de descarga'}</div>
     </div>
     <div class="rend-kpi">
-      <div class="rend-kpi-label">Eficiencia media</div>
-      <div class="rend-kpi-val" style="color:${effColor}">${avgEff}<span class="rend-kpi-unit">%</span></div>
-      <div class="rend-kpi-sub">${effText} vs objetivo</div>
+      <div class="rend-kpi-label">Buques con retraso</div>
+      <div class="rend-kpi-val" style="color:${retrasados ? 'var(--red)' : 'var(--green)'}">${retrasados}</div>
+      <div class="rend-kpi-sub">proyectado por encima del previsto</div>
     </div>
     <div class="rend-kpi">
-      <div class="rend-kpi-label">Total descargado</div>
-      <div class="rend-kpi-val" style="color:var(--amber)">${(totalTday/1000).toFixed(1)}<span class="rend-kpi-unit"> kT</span></div>
-      <div class="rend-kpi-sub">acumulado todas las jornadas</div>
+      <div class="rend-kpi-label">Solo estimación</div>
+      <div class="rend-kpi-val" style="color:var(--amber)">${sinRitmo}</div>
+      <div class="rend-kpi-sub">sin jornadas cerradas todavía</div>
     </div>`;
 }
 
 function renderRendimientoTable() {
   const el = document.getElementById('rendTableBody');
   if (!el) return;
-  const data = getRendimientoData().sort((a,b)=>b.efficiency-a.efficiency);
-  el.innerHTML = data.map((d,i) => {
-    const effColor = d.efficiency>=110?'#16A34A':d.efficiency>=90?'#2563EB':d.efficiency>=70?'#D97706':'#DC2626';
-    const effBg    = d.efficiency>=110?'#DCFCE7':d.efficiency>=90?'#DBEAFE':d.efficiency>=70?'#FEF3C7':'#FEE2E2';
-    const effTx    = d.efficiency>=110?'#14532D':d.efficiency>=90?'#1E40AF':d.efficiency>=70?'#92400E':'#991B1B';
-    const manosStr = [d.palas?`${d.palas}P`:null, d.gruas?`${d.gruas}G`:null].filter(Boolean).join('+');
+  const data = getRendimientoData().sort((a, b) => a.restantes - b.restantes);
+  el.innerHTML = data.map((d, i) => {
+    const n = NIVEL_DESVIACION[d.nivel];
+    const manosStr = [d.palas ? `${d.palas}P` : null, d.gruas ? `${d.gruas}G` : null].filter(Boolean).join('+');
+    const iso = d.finProyectadoISO || d.finPrevistoISO;
+    const chip = d.desviacion != null && n
+      ? `<span style="background:${n.bg};color:${n.color};padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700">${d.desviacion > 0 ? '+' : ''}${d.desviacion} j</span>`
+      : '<span style="color:var(--text3);font-size:11px">—</span>';
     return `<tr>
       <td style="font-weight:700;font-size:11.5px;color:var(--text)">#${i+1}</td>
-      <td style="font-weight:700;font-family:var(--mono);font-size:12px">${d.nombre}${d.jornadasEstimadas ? ` <span style="color:var(--text3);font-weight:400;font-size:10.5px" title="Jornadas estimadas por rendimiento histórico${d.objetivoSugerido?` · objetivo sugerido ${Math.round(d.objetivoSugerido).toLocaleString('es-ES')} T/j`:''}">· ~${d.jornadasEstimadas}j est.</span>` : ''}</td>
-      <td style="font-family:var(--mono);font-size:12px">${d.tpj_actual.toLocaleString('es-ES')}</td>
-      <td style="font-family:var(--mono);font-size:12px;color:var(--text3)">${d.tpj_expect.toLocaleString('es-ES')}</td>
-      <td style="font-family:var(--mono);font-size:12px">${d.tph}</td>
+      <td style="font-weight:700;font-family:var(--mono);font-size:12px">${d.nombre}${d.estimado
+        ? ' <span style="color:#B45309;font-weight:400;font-size:10.5px" title="Sin jornadas cerradas: plan estimado por histórico">· est.</span>' : ''}</td>
+      <td style="font-size:11px;color:var(--text3)">${d.material || '—'}</td>
+      <td style="font-family:var(--mono);font-size:12px">${d.cerradas} / ${d.totalJornadas}</td>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--blue)">~${d.restantes}</td>
+      <td style="font-family:var(--mono);font-size:12px;color:var(--text3)">${d.objetivoPorJornada
+        ? d.objetivoPorJornada.toLocaleString('es-ES') + ' T' : '—'}</td>
       <td style="font-size:11px;color:var(--text3)">${manosStr || '—'}</td>
-      <td style="font-family:var(--mono);font-size:12px">${d.tph_per_mano}</td>
-      <td><span style="background:${effBg};color:${effTx};border:1px solid ${effColor}40;padding:2px 9px;border-radius:20px;font-size:11px;font-weight:700">${d.efficiency}%</span></td>
+      <td style="font-size:11.5px">${iso ? fmtFinJornada(iso) : '—'}</td>
+      <td>${chip}</td>
     </tr>`;
   }).join('');
 }
@@ -3455,7 +4263,6 @@ function initRendimiento() {
   renderRendimientoKPIs();
   renderRendimientoTable();
   initRendimientoChart();
-  initManosEffChart();
 }
 
 // ── TRUCK ALERTS INIT + RENDIMIENTO INIT ─────────────────────────────────────

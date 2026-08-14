@@ -11,11 +11,8 @@ import java.time.OffsetDateTime;
 public record BuqueRequest(
     @NotBlank(message = "El nombre es obligatorio") String nombre,
     String imo,
-    String bandera,
-    Double eslora,
-    Double manga,
-    Double calado,
     String tipoCarga,
+    Double totalTon,
     String estado,
     Integer jornadasDiarias,
     OffsetDateTime etaInicio,

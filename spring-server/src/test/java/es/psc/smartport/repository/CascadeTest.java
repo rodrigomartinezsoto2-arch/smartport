@@ -2,10 +2,11 @@ package es.psc.smartport.repository;
 
 import es.psc.smartport.model.Alarma;
 import es.psc.smartport.model.Buque;
-import es.psc.smartport.model.DescargaJornada;
 import es.psc.smartport.model.Estancia;
+import es.psc.smartport.model.FranjaHoraria;
 import es.psc.smartport.model.Inspeccion;
 import es.psc.smartport.model.InspeccionZona;
+import es.psc.smartport.model.Jornada;
 import es.psc.smartport.model.ManoJornada;
 import es.psc.smartport.model.Rol;
 import es.psc.smartport.model.SeveridadAlarma;
@@ -30,23 +31,24 @@ class CascadeTest extends AbstractRepositoryTest {
 
   @Autowired private TestEntityManager em;
   @Autowired private BuqueRepository buques;
-  @Autowired private DescargaJornadaRepository descargas;
+  @Autowired private JornadaRepository jornadas;
   @Autowired private ManoJornadaRepository manos;
   @Autowired private InspeccionRepository inspecciones;
   @Autowired private EstanciaRepository estancias;
 
   @Test
-  @DisplayName("borrar buque → sus descarga_jornada y mano_jornada se borran en cascada")
+  @DisplayName("borrar buque → sus jornadas y mano_jornada se borran en cascada")
   void borrarBuque_cascadaHijos() {
     Buque b = new Buque();
     b.setNombre("Buque Cascade");
     em.persist(b);
 
-    DescargaJornada d = new DescargaJornada();
-    d.setBuque(b);
-    d.setJornada(1);
-    d.setFecha(LocalDate.now());
-    em.persist(d);
+    Jornada j = new Jornada();
+    j.setBuque(b);
+    j.setNumero(1);
+    j.setFranjaHoraria(FranjaHoraria.MANANA);
+    j.setFecha(LocalDate.now());
+    em.persist(j);
 
     ManoJornada m = new ManoJornada();
     m.setBuque(b);
@@ -61,7 +63,7 @@ class CascadeTest extends AbstractRepositoryTest {
     em.flush();
     em.clear();
 
-    assertThat(descargas.findByBuqueIdOrderByJornadaAsc(buqueId)).isEmpty();
+    assertThat(jornadas.findByBuqueIdOrderByNumeroAsc(buqueId)).isEmpty();
     assertThat(manos.findByBuqueIdAndJornadaAndTipo(buqueId, 1, TipoMano.PALA)).isEmpty();
   }
 
