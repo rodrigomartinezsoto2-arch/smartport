@@ -19,8 +19,6 @@ public interface JornadaRepository extends JpaRepository<Jornada, Long> {
 
   Optional<Jornada> findByBuqueIdAndFechaAndFranjaHoraria(Long buqueId, LocalDate fecha, FranjaHoraria franja);
 
-  Optional<Jornada> findByBuqueIdAndNumero(Long buqueId, Integer numero);
-
   /** Mayor ordinal usado por el buque. 0 si aún no tiene jornadas. */
   @Query("select coalesce(max(j.numero), 0) from Jornada j where j.buque.id = :buqueId")
   int maxNumero(@Param("buqueId") Long buqueId);

@@ -505,11 +505,6 @@ const NIVEL_DESVIACION = {
   RETRASADO:  { color:'#DC2626', bg:'#FEE2E2', label:'Retrasado' },
 };
 
-/** Fecha (YYYY-MM-DD) sin pasar por UTC: toISOString desplazaría el día. */
-function ymdLocal(d) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 /** Formatea un ISO del backend como "jue 14 may · 18:00". */
 function fmtFinJornada(iso) {
   if (!iso) return '—';
@@ -1386,11 +1381,6 @@ function renderBuqueDetailView(data) {
 
 let _bqMapInst = null;
 
-function selectBuque(imo) {
-  _selectedBuqueImo = imo;
-  fetch('/api/buques/' + imo).then(r => r.json()).then(showBuqueDetail).catch(() => {});
-}
-
 function closeBuqueDetail() {
   if (_bqMapInst) { _bqMapInst.remove(); _bqMapInst = null; }
   _selectedBuqueImo = null;
@@ -1686,7 +1676,6 @@ function maqSetCat(cat) {
   document.querySelectorAll('.maq-chip').forEach(el => el.classList.toggle('active', el.dataset.cat === cat));
   maqRender();
 }
-function maqSearch(v) { maqState.q = v.toLowerCase(); maqState.page = 0; maqRender(); }
 
 // ── MAQ MEDIDAS ──
 
